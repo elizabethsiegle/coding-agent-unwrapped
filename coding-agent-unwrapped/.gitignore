@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+
+# Local secrets. The deployed token lives in a Cloudflare secret, never in the repo.
+.dev.vars
+.dev.vars.*
+# ...but the empty template is the thing that tells you which keys to fill in.
+!.dev.vars.example

@@ -1,0 +1,5 @@
+# Local development only. Copy to .dev.vars and fill in:
+#   entire auth token
+# In production this is a Cloudflare secret instead:
+#   wrangler secret put ENTIRE_TOKEN
+ENTIRE_TOKEN=

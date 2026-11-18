@@ -1,0 +1,264 @@
+@import "tailwindcss";
+
+/*
+ * Coding Agent Unwrapped: the standalone deck's design layer.
+ *
+ * The cards are ski-resort trail signage: square corners, hairline rules, a route mark and a
+ * grade colour per card, and a proof line at the foot of each one naming where its figures came
+ * from. None of that is decoration. The marks are how the deck grades its own claims, so the
+ * palette below is a set of route grades, not a set of brand colours.
+ *
+ * Ported from the monorepo's token system, narrowed to what the twelve cards use. The
+ * proprietary faces do not travel, so the display face here is Archivo, heavy and tight, which
+ * is the closest honest match for a stamped sign.
+ */
+
+@layer base {
+  /* Light: warm paper rather than a blue-grey, so printed-sign black reads as ink. */
+  :root {
+    --neutral-0: #ffffff;
+    --neutral-50: #fbfaf8;
+    --neutral-100: #f4f2ee;
+    --neutral-150: #ecebe6;
+    --neutral-200: #e2e0d9;
+    --neutral-300: #c9c6bd;
+    --neutral-400: #a3a099;
+    --neutral-500: #6f6d67;
+    --neutral-600: #55534e;
+    --neutral-700: #3c3b37;
+    --neutral-800: #272622;
+    --neutral-900: #16150f;
+
+    --surface-base: var(--neutral-100);
+    --surface-sunken: var(--neutral-150);
+    --surface-raised: var(--neutral-50);
+    --surface-muted: var(--neutral-150);
+    --surface-skeleton: rgb(0 0 0 / 0.06);
+
+    --text-default: var(--neutral-900);
+    --text-muted: var(--neutral-500);
+    --text-link: #1d4ed8;
+
+    --border-default: rgb(22 21 15 / 0.14);
+    --border-subtle: rgb(22 21 15 / 0.09);
+    --border-strong: rgb(22 21 15 / 0.32);
+
+    color-scheme: light;
+  }
+
+  /* Dark: a cold slate under the same ink, the way a lit sign reads after dusk. */
+  :root:not([data-theme="light"]) {
+    @media (prefers-color-scheme: dark) {
+      --neutral-0: #000000;
+      --neutral-50: #0d0e10;
+      --neutral-100: #141619;
+      --neutral-150: #e8e9ea;
+      --neutral-200: #d3d5d8;
+      --neutral-300: #a6a9ae;
+      --neutral-400: #777b82;
+      --neutral-500: #53565c;
+      --neutral-600: #3a3d42;
+      --neutral-700: #282b2f;
+      --neutral-800: #1a1c20;
+      --neutral-900: #111216;
+
+      --surface-base: var(--neutral-900);
+      --surface-sunken: #0c0d10;
+      --surface-raised: var(--neutral-800);
+      --surface-muted: var(--neutral-700);
+      --surface-skeleton: rgb(255 255 255 / 0.07);
+
+      --text-default: var(--neutral-150);
+      --text-muted: var(--neutral-300);
+      --text-link: #93b4fd;
+
+      --border-default: rgb(232 233 234 / 0.14);
+      --border-subtle: rgb(232 233 234 / 0.09);
+      --border-strong: rgb(232 233 234 / 0.34);
+
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --neutral-0: #000000;
+    --neutral-50: #0d0e10;
+    --neutral-100: #141619;
+    --neutral-150: #e8e9ea;
+    --neutral-200: #d3d5d8;
+    --neutral-300: #a6a9ae;
+    --neutral-400: #777b82;
+    --neutral-500: #53565c;
+    --neutral-600: #3a3d42;
+    --neutral-700: #282b2f;
+    --neutral-800: #1a1c20;
+    --neutral-900: #111216;
+
+    --surface-base: var(--neutral-900);
+    --surface-sunken: #0c0d10;
+    --surface-raised: var(--neutral-800);
+    --surface-muted: var(--neutral-700);
+    --surface-skeleton: rgb(255 255 255 / 0.07);
+
+    --text-default: var(--neutral-150);
+    --text-muted: var(--neutral-300);
+    --text-link: #93b4fd;
+
+    --border-default: rgb(232 233 234 / 0.14);
+    --border-subtle: rgb(232 233 234 / 0.09);
+    --border-strong: rgb(232 233 234 / 0.34);
+
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--surface-base);
+    color: var(--text-default);
+    font-family: var(--font-mono);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* The deck scrolls card to card inside its own track; the page itself never scrolls. The
+     centring is what the card's height cap leans on. */
+  body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #root {
+    display: contents;
+  }
+}
+
+@theme {
+  --font-headline: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+  --breakpoint-xs: 480px;
+
+  /* bg-* */
+  --background-color-base: var(--surface-base);
+  --background-color-sunken: var(--surface-sunken);
+  --background-color-raised: var(--surface-raised);
+  --background-color-muted: var(--surface-muted);
+  --background-color-skeleton: var(--surface-skeleton);
+
+  /* text-* */
+  --text-color-default: var(--text-default);
+  --text-color-muted: var(--text-muted);
+  --text-color-link: var(--text-link);
+
+  /* border-* and divide-* */
+  --border-color-default: var(--border-default);
+  --border-color-subtle: var(--border-subtle);
+  --divide-color-default: var(--border-default);
+  --divide-color-subtle: var(--border-subtle);
+
+  /* The shared colour namespace, for utilities that take any of bg/text/border at once. */
+  --color-default: var(--text-default);
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--border-subtle);
+}
+
+/*
+ * Agent colours. Each class sets --agent, which the agents card paints its bars with, so a
+ * new agent is one rule here rather than a change to the chart.
+ */
+@layer components {
+  .agent-claude {
+    --agent: var(--color-orange-600);
+  }
+  .agent-codex {
+    --agent: var(--color-indigo-600);
+  }
+  .agent-gemini {
+    --agent: var(--color-blue-600);
+  }
+  .agent-amp {
+    --agent: var(--color-emerald-600);
+  }
+  .agent-opencode {
+    --agent: var(--color-teal-600);
+  }
+  .agent-copilot {
+    --agent: var(--color-sky-600);
+  }
+  .agent-cursor {
+    --agent: var(--color-violet-600);
+  }
+  .agent-pi {
+    --agent: var(--color-rose-600);
+  }
+  .agent-droid {
+    --agent: var(--color-amber-600);
+  }
+  .agent-kiro {
+    --agent: var(--color-fuchsia-600);
+  }
+  .agent-goose {
+    --agent: var(--color-lime-600);
+  }
+  .agent-antigravity {
+    --agent: var(--color-cyan-600);
+  }
+  .agent-unknown {
+    --agent: var(--neutral-400);
+  }
+
+  :root:not([data-theme="light"]) {
+    @media (prefers-color-scheme: dark) {
+      .agent-claude {
+        --agent: var(--color-orange-400);
+      }
+      .agent-codex {
+        --agent: var(--color-indigo-400);
+      }
+      .agent-gemini {
+        --agent: var(--color-blue-400);
+      }
+      .agent-amp {
+        --agent: var(--color-emerald-400);
+      }
+      .agent-opencode {
+        --agent: var(--color-teal-400);
+      }
+      .agent-copilot {
+        --agent: var(--color-sky-400);
+      }
+      .agent-cursor {
+        --agent: var(--color-violet-400);
+      }
+      .agent-pi {
+        --agent: var(--color-rose-400);
+      }
+      .agent-droid {
+        --agent: var(--color-amber-400);
+      }
+      .agent-kiro {
+        --agent: var(--color-fuchsia-400);
+      }
+      .agent-goose {
+        --agent: var(--color-lime-400);
+      }
+      .agent-antigravity {
+        --agent: var(--color-cyan-400);
+      }
+      .agent-unknown {
+        --agent: var(--neutral-400);
+      }
+    }
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
