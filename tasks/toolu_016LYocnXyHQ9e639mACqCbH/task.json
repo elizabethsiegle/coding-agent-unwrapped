@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_016LYocnXyHQ9e639mACqCbH",
+  "agent_id": "a303a04bb2fcbe314",
+  "subagent_type": "general-purpose",
+  "task_description": "Builder check on design doc",
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 93569,
+    "cache_read_tokens": 741203,
+    "output_tokens": 16918,
+    "api_call_count": 11
+  },
+  "started_at": "2026-11-11T08:33:21.269853+09:00",
+  "completed_at": "2026-11-11T08:37:43.291564+09:00"
+}
