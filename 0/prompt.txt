@@ -1,0 +1,7 @@
+access a user's public session data. the app can tell people to make sessions public and that only their public session data will be taken into account.
+
+Someone else's public data → reachable through the public/anonymous read paths (public repo, or an explicitly shared session), not by your token granting cross-account reach.
+
+---
+
+commit and work on it
