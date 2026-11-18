@@ -232,14 +232,27 @@ say and what to omit. Do not fork the card components.
 3. Frontend: the route, the mode line, the thin states, the dropped cards.
 4. Only then, if wanted: relax the gate to anonymous.
 
-**Step 3's presentation layer is built** (branch `lizzie/coding-agent-unwrapped` in
-`~/Desktop/entire-os/entire-unwrapped`), ahead of 1 and 2 on purpose: it is the only part that
-does not depend on how the data arrives, and it holds the privacy decisions in one reviewable
-file. `frontend/src/data/unwrapped/unwrappedScope.ts` owns the scope type, the withheld-card
-policy and the disclosure copy; `buildProfile` takes a `scope` and drops any hour rows that
-reach a public deck at the one place the profile is assembled; `UnwrappedDeck` renders the
-cards a scope allows rather than rendering withheld ones empty. What remains for step 3 is the
-route itself, which cannot be written until the endpoint it loads from exists.
+**Step 3's presentation layer was built and then taken back out.** It landed first on branch
+`lizzie/coding-agent-unwrapped`, ahead of 1 and 2, on the argument that it was the only part
+not depending on how the data arrives. Review disagreed, and was right: nothing ever built a
+`public-repos` profile, so the scope type, the withheld-card policy, the hour-dropping rule and
+the public branches in the cover card were reachable from their own tests and nowhere else.
+Code waiting on a contract nobody has written yet is better kept here than in a branch, where
+it reads as finished work and will likely need reshaping once the endpoint is designed.
+
+So the decisions stay in this document and come back with the endpoint. The policy they encode
+is unchanged: public-repo sessions only, no excluded-counts, hour and prompt cards withheld.
+One of those rules applies to code that did stay on the branch, and is restated where the
+counting happens: `unwrappedPublicity.ts` answers "what would a stranger see?" from the owner's
+side, where counting what is held back is the whole point, and its comment names the inversion
+that a handle deck must honour.
+
+**What did ship on that branch, and matters here:** the deck now reads through
+`/api/v1/cache/user/{recap,activity,sessions}`, the session-authenticated twins of the CLI's
+bearer-only `/me/*` reads, because a browser sends a cookie and no Authorization header and
+every `/me/*` read answered 401 to it. `/user/recap` was added beside the twins that already
+existed. A public handle deck will need its own answer to that question, and it will not be
+`/me/*`.
 
 ## Open questions
 
