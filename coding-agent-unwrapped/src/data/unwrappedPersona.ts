@@ -1,9 +1,8 @@
 import type { AgentStory } from "./unwrappedAgents"
 import type { RecapResponse } from "./unwrappedQueries"
-import { trailTotal, type TrailPhaseCounts } from "./unwrappedTrails"
 
 // Source of truth for skills is /me/recap (agents[id].me.skills), the only endpoint that exposes
-// skill invocation counts. Skill names and trail counts are private user content: never log them.
+// skill invocation counts. Skill names are private user content: never log them.
 
 export interface SkillCount {
   skill: string
@@ -14,7 +13,7 @@ export interface Persona {
   title: string
   /** One plain sentence quoting the figures that produced the title. No rankings or percentiles. */
   why: string
-  /** Which sources decided the title: "skills", "trail-phases", "agents", "night-share", "fallback". */
+  /** Which sources decided the title: "skills", "agents", "night-share", "fallback". */
   basis: string[]
 }
 
@@ -40,7 +39,6 @@ function isPlanningSkill(skill: string): boolean {
 }
 
 const NIGHT_SHARE_THRESHOLD = 0.25
-const FINISHER_SHARE_THRESHOLD = 0.7
 
 function bareName(skill: string): string {
   return skill.slice(skill.lastIndexOf(":") + 1)
@@ -48,28 +46,27 @@ function bareName(skill: string): string {
 
 export function derivePersona(input: {
   skills: SkillCount[]
-  phases: TrailPhaseCounts
   story: AgentStory
   nightShare: number
 }): Persona {
-  const { skills, phases, story, nightShare } = input
+  const { skills, story, nightShare } = input
 
   // 1. THE PLANNER. The reference account's top two skills overall are brainstorming and
   // subagent-driven-development, so "top two are planning" cannot be read literally. The strictest
   // reading that holds: the #1 skill is planning-oriented and at least two of the top three are.
+  //
+  // This used to require trail evidence as well ("N of your trails never left planning"). That
+  // read is not available to this deck at all, so the gate stood permanently shut and nobody
+  // could earn the title. Skills alone is the weaker claim, and the sentence below now says
+  // only what the skill counts actually show.
   const top3 = skills.slice(0, 3)
   const planningInTop3 = top3.filter((s) => isPlanningSkill(s.skill))
-  if (
-    top3.length > 0 &&
-    isPlanningSkill(top3[0]!.skill) &&
-    planningInTop3.length >= 2 &&
-    phases.planning >= 1
-  ) {
+  if (top3.length > 0 && isPlanningSkill(top3[0]!.skill) && planningInTop3.length >= 2) {
     const names = planningInTop3.map((s) => `${bareName(s.skill)} (${s.count})`).join(" and ")
     return {
       title: "THE PLANNER",
-      why: `${names} are among your three most-used skills, and ${phases.planning} of your trails never left the planning phase.`,
-      basis: ["skills", "trail-phases"],
+      why: `${names} are among your three most-used skills.`,
+      basis: ["skills"],
     }
   }
 
@@ -92,19 +89,8 @@ export function derivePersona(input: {
     }
   }
 
-  // 4. THE FINISHER. The denominator is every trail, closed ones included: dividing by the
-  // three live phases would read 7 complete out of 7 complete plus 3 planning as 70% while the
-  // user's own list showed 50 trails. Guard the divide: zero trails must not match.
-  const total = trailTotal(phases)
-  if (total > 0 && phases.complete / total >= FINISHER_SHARE_THRESHOLD) {
-    return {
-      title: "THE FINISHER",
-      why: `${phases.complete} of your ${total} trails reached complete.`,
-      basis: ["trail-phases"],
-    }
-  }
-
-  // 5. THE BUILDER.
+  // 4. THE BUILDER. THE FINISHER sat here and counted trails that reached complete. It is gone
+  // with the trail read rather than left in to never fire.
   return {
     title: "THE BUILDER",
     why: "No single pattern stood out, so you get the default: you build.",

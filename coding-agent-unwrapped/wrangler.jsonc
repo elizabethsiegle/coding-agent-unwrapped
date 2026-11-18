@@ -11,6 +11,12 @@
     // Everything under /api/ is the upstream proxy; everything else is the built SPA.
     "run_worker_first": ["/api/*"],
   },
+  "vars": {
+    // Whose year this deck can read. It must match the account ENTIRE_TOKEN belongs to:
+    // the token decides which figures come back, this only decides which handle is accepted
+    // and printed. Public by design, so it is a var rather than a secret.
+    "UNWRAPPED_HANDLE": "elizabethsiegle",
+  },
   "observability": {
     "enabled": true,
   },

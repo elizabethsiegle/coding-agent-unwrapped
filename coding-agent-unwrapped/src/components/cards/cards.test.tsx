@@ -1,9 +1,8 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { buildProfile, type UnwrappedProfile } from "@/data/unwrappedProfile"
 import type { RecapResponse } from "@/data/unwrappedQueries"
-import type { TrailLike, TrailPhase } from "@/data/unwrappedTrails"
 
 import {
   AgentsCard,
@@ -11,14 +10,13 @@ import {
   CoverCard,
   NightCard,
   PersonaCard,
-  PublicityCard,
   RhythmCard,
   ShareCard,
   SkillsCard,
-  TrailsCard,
   WordsCard,
   YearCard,
 } from "."
+import { CARD_ORDER } from "../UnwrappedDeck"
 import { BASIS_SOURCES } from "./PersonaCard"
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -126,26 +124,6 @@ const REFERENCE_SKILLS: Record<string, Skills> = {
 }
 
 // The same shape `unwrappedTrailLikes` builds: an internal route path, not an absolute URL.
-function trail(number: number, phase: TrailPhase, title: string): TrailLike {
-  return { id: `t-${number}`, number, phase, title, url: `/gh/acme/-/trails/${number}` }
-}
-
-// 50 trails: 26 complete, 13 building, 11 planning. "test trail" is two words, so the
-// stalled picker must skip it.
-function referenceTrails(): TrailLike[] {
-  const trails: TrailLike[] = []
-  for (let i = 1; i <= 26; i++) trails.push(trail(i, "complete", `finished piece of work ${i}`))
-  for (let i = 27; i <= 39; i++) trails.push(trail(i, "building", `work in progress ${i}`))
-  trails.push(trail(29, "planning", "make background red"))
-  trails.push(trail(45, "planning", "change background to green"))
-  trails.push(trail(51, "planning", "swap the paper background for a soft bay blue"))
-  trails.push(trail(52, "planning", "test trail"))
-  for (let i = 53; i <= 59; i++) {
-    trails.push(trail(i, "planning", `a longer planning title that never got going ${i}`))
-  }
-  return trails
-}
-
 const REFERENCE_HOURS = [
   { hour: 0, value: 20 },
   { hour: 1, value: 5 },
@@ -181,7 +159,6 @@ function profileOf(overrides: Partial<Parameters<typeof buildProfile>[0]> = {}):
       skills: REFERENCE_SKILLS,
     }),
     months: monthsOf(REFERENCE_MONTH_COUNTS),
-    trails: referenceTrails(),
     hourly: REFERENCE_HOURS,
     hourStats: { continuity_hours: 2.8 },
     hoursWindowLabel: "13 May to 10 Nov 2026",
@@ -192,22 +169,8 @@ function profileOf(overrides: Partial<Parameters<typeof buildProfile>[0]> = {}):
 
 const referenceProfile = profileOf()
 
-const allCompleteProfile = profileOf({
-  trails: referenceTrails()
-    .filter((t) => t.phase !== "planning")
-    .map((t) => ({ ...t, phase: "complete" })),
-})
-
-const partialTrailsProfile = profileOf({ trailsPartial: true })
-
 // 60 trails: the same 50 as the reference account plus 10 that were closed. Closed is the
 // fourth phase, and the one the counting used to drop.
-const withClosedTrailsProfile = profileOf({
-  trails: [
-    ...referenceTrails(),
-    ...Array.from({ length: 10 }, (_, i) => trail(300 + i, "closed", `abandoned idea number ${i}`)),
-  ],
-})
 
 const emptyProfile = profileOf({
   recap: recapOf({
@@ -216,7 +179,6 @@ const emptyProfile = profileOf({
     summary: { checkpoints: 0, sessions: 0, tokens: 0, repoCount: 0 },
   }),
   months: [],
-  trails: [],
   hourly: [],
   hourStats: undefined,
   hoursWindowLabel: "no hourly activity",
@@ -314,7 +276,6 @@ const nightShiftProfile = profileOf({
 const ALL_CARDS = [
   ["CoverCard", CoverCard],
   ["YearCard", YearCard],
-  ["TrailsCard", TrailsCard],
   ["RhythmCard", RhythmCard],
   ["NightCard", NightCard],
   ["AgentsCard", AgentsCard],
@@ -327,7 +288,7 @@ const ALL_CARDS = [
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
-describe("the eleven cards", () => {
+describe("the ten cards", () => {
   it("shows the covered window verbatim on the cover", () => {
     render(<CoverCard profile={referenceProfile} />)
     expect(screen.getByText(/11 Apr to 10 Nov 2026/)).toBeInTheDocument()
@@ -455,59 +416,6 @@ describe("the eleven cards", () => {
     expect(screen.getByTestId("card-proof")).toHaveTextContent("bucketed in Europe/London")
   })
 
-  it("renders no quote block when no trail is stalled", () => {
-    render(<TrailsCard profile={allCompleteProfile} />)
-    expect(screen.queryByTestId("stalled-trails")).not.toBeInTheDocument()
-  })
-
-  it("lists the stalled trails when there are some", () => {
-    render(<TrailsCard profile={referenceProfile} />)
-    const stalled = screen.getByTestId("stalled-trails")
-    expect(stalled).toHaveTextContent("make background red")
-    expect(stalled).not.toHaveTextContent("test trail")
-  })
-
-  it("counts closed trails in the trails card total", () => {
-    render(<TrailsCard profile={withClosedTrailsProfile} />)
-    // 26 complete, 13 building, 11 planning, 10 closed. A user who counts their own list gets 60.
-    expect(screen.getByText(/60 trails/)).toBeInTheDocument()
-    expect(screen.queryByText(/50 trails/)).not.toBeInTheDocument()
-  })
-
-  it("says what happened to the closed trails rather than leaving a gap in the total", () => {
-    const { container } = render(<TrailsCard profile={withClosedTrailsProfile} />)
-    expect(container.textContent).toMatch(/10 were closed/)
-  })
-
-  it("does not mention closed trails when there are none", () => {
-    const { container } = render(<TrailsCard profile={referenceProfile} />)
-    expect(container.textContent).not.toMatch(/were closed|was closed/)
-  })
-
-  // The API hands back a path, not a URL. Rendered as-is this deck would point every trail at
-  // its own origin, where nothing of the sort exists, so each one is resolved against
-  // entire.com and opened away from the deck rather than on top of it.
-  it("links a stalled trail to entire.com in a new tab", () => {
-    render(<TrailsCard profile={referenceProfile} />)
-    const links = within(screen.getByTestId("stalled-trails")).getAllByRole("link")
-    expect(links.length).toBeGreaterThan(0)
-    for (const link of links) {
-      expect(link.getAttribute("href")).toMatch(/^https:\/\/entire\.com\/gh\/acme\/-\/trails\/\d+$/)
-      expect(link).toHaveAttribute("target", "_blank")
-      expect(link).toHaveAttribute("rel", "noreferrer")
-    }
-  })
-
-  it("discloses a possibly truncated trail list on the trails card", () => {
-    render(<TrailsCard profile={partialTrailsProfile} />)
-    expect(screen.getByTestId("trails-proof")).toHaveTextContent(/truncat|first page|at least/i)
-  })
-
-  it("discloses the truncated trail list wherever the persona is explained", () => {
-    render(<PersonaCard profile={partialTrailsProfile} />)
-    expect(screen.getByTestId("persona-receipt")).toHaveTextContent(/truncat|first page|at least/i)
-  })
-
   it("states that the persona carries no ranking or estimate", () => {
     render(<PersonaCard profile={referenceProfile} />)
     expect(screen.getByTestId("persona-receipt")).toHaveTextContent(
@@ -580,8 +488,11 @@ describe("the eleven cards", () => {
   // One line per card is what the card promises, and there are eleven cards.
   it("gives the colophon one row per card in the deck", () => {
     render(<ColophonCard profile={referenceProfile} />)
-    expect(screen.getByTestId("colophon-ledger").querySelectorAll("dt")).toHaveLength(11)
-    expect(screen.getByTestId("colophon-ledger")).toHaveTextContent("10 Colophon")
+    expect(screen.getByTestId("colophon-ledger").querySelectorAll("dt")).toHaveLength(
+      CARD_ORDER.length,
+    )
+    // Numbered from position, so removing a card renumbers the rows instead of stranding them.
+    expect(screen.getByTestId("colophon-ledger")).toHaveTextContent("09 Colophon")
   })
 
   // The card whose job is naming each card's source must not name one account's source for
@@ -632,7 +543,6 @@ describe("the eleven cards", () => {
 // a time zone /me/activity rejects, a month that timed out. The deck renders either way, and
 // the cards that lost a source say so instead of printing a zero nobody measured.
 
-const noTrailsProfile = profileOf({ trails: [], trailsUnavailable: true })
 const noHoursProfile = profileOf({ hourly: [], hourStats: undefined, hoursUnavailable: true })
 const missingMonthsProfile = profileOf({
   months: monthsOf(REFERENCE_MONTH_COUNTS).map((m, i) => (i < 3 ? { ...m, recap: null } : m)),
@@ -640,8 +550,6 @@ const missingMonthsProfile = profileOf({
 
 describe("a source that did not come back", () => {
   const allReadsFailedProfile = profileOf({
-    trails: [],
-    trailsUnavailable: true,
     hourly: [],
     hourStats: undefined,
     hoursUnavailable: true,
@@ -651,13 +559,6 @@ describe("a source that did not come back", () => {
   it.each(ALL_CARDS)("renders %s when all three optional reads fail", (_name, Card) => {
     render(<Card profile={allReadsFailedProfile} />)
     expect(screen.getByRole("region")).toBeInTheDocument()
-  })
-
-  it("says the trail list did not load rather than claiming no trails", () => {
-    render(<TrailsCard profile={noTrailsProfile} />)
-    expect(screen.getByText(/didn't load/i)).toBeInTheDocument()
-    expect(screen.queryByText(/No trails yet/i)).not.toBeInTheDocument()
-    expect(screen.getByTestId("trails-proof")).toHaveTextContent(/did not come back/i)
   })
 
   it("says the hours did not load rather than claiming no hours were worked", () => {
@@ -680,18 +581,6 @@ describe("a source that did not come back", () => {
     expect(proof).not.toHaveTextContent(/sit on a month boundary/i)
   })
 
-  it("warns on the persona receipt that a title decided without trails may be the wrong one", () => {
-    render(<PersonaCard profile={noTrailsProfile} />)
-    expect(screen.getByTestId("persona-receipt")).toHaveTextContent(/trail list did not load/i)
-  })
-
-  it("names the failed sources in the colophon rather than citing an endpoint that gave nothing", () => {
-    render(<ColophonCard profile={noTrailsProfile} />)
-    expect(screen.getByTestId("colophon-ledger")).toHaveTextContent(
-      /your trail list: did not load on this visit/i,
-    )
-  })
-
   it("leaves the colophon's source lines alone when every read came back", () => {
     render(<ColophonCard profile={referenceProfile} />)
     expect(screen.getByTestId("colophon-ledger")).not.toHaveTextContent(/did not load/i)
@@ -699,78 +588,13 @@ describe("a source that did not come back", () => {
 })
 
 describe("the colophon's share row", () => {
-  it("names every source the share card can draw on, the trail list included", () => {
-    // The default export carries a trails row read from the trail list. A provenance card that
-    // names only two of its three sources is wrong about the one thing it exists to state.
+  it("names every source the share card can draw on", () => {
+    // A provenance card that names only one of the share card's two sources is wrong about the
+    // one thing it exists to state.
     render(<ColophonCard profile={referenceProfile} />)
     const ledger = screen.getByTestId("colophon-ledger")
-    expect(ledger).toHaveTextContent(/09 Share/i)
-    expect(ledger).toHaveTextContent(/your trail list for the trails row/i)
-  })
-})
-
-describe("PublicityCard", () => {
-  const sessions = [
-    {
-      repo_full_name: "acme/open",
-      is_private: false,
-      isPublic: false,
-      checkpointCount: 15,
-      kind: null,
-      provider: "github" as const,
-    },
-    {
-      repo_full_name: "acme/closed",
-      is_private: true,
-      isPublic: false,
-      checkpointCount: 85,
-      kind: null,
-      provider: "github" as const,
-    },
-  ]
-
-  it("says what share of the year a stranger would reach, and how to widen it", () => {
-    render(<PublicityCard profile={profileOf({ publicitySessions: sessions })} />)
-    expect(screen.getByText(/a stranger would see 15% of this/i)).toBeInTheDocument()
-    expect(screen.getByTestId("publicity-sub")).toHaveTextContent(
-      /1 of your 2 repositories are public/i,
-    )
-    expect(screen.getByTestId("publicity-sub")).toHaveTextContent(/make a repository public/i)
-  })
-
-  it("shows both sides of the split as counted figures", () => {
-    render(<PublicityCard profile={profileOf({ publicitySessions: sessions })} />)
-    expect(screen.getByText("1 of 2")).toBeInTheDocument()
-    expect(screen.getByText("15 of 100")).toBeInTheDocument()
-  })
-
-  it("calls a capped read a sample instead of a total", () => {
-    render(
-      <PublicityCard
-        profile={profileOf({ publicitySessions: sessions, publicityPartial: true })}
-      />,
-    )
-    expect(screen.getByText(/a stranger would see about 15% of this/i)).toBeInTheDocument()
-    expect(screen.getByTestId("publicity-sub")).toHaveTextContent(/a sample of the window/i)
-    expect(screen.getByText("1000 sessions")).toBeInTheDocument()
-  })
-
-  it("names its own window, which is not the deck's", () => {
-    render(<PublicityCard profile={profileOf({ publicitySessions: sessions })} />)
-    expect(screen.getByTestId("card-proof")).toHaveTextContent(/last six months/i)
-    expect(screen.getByTestId("card-proof")).toHaveTextContent(/not the window on the rest/i)
-  })
-
-  it("says the read failed rather than showing a zero", () => {
-    render(<PublicityCard profile={profileOf({ publicityUnavailable: true })} />)
-    expect(screen.getByText(/couldn’t read your repositories/i)).toBeInTheDocument()
-    expect(screen.getByText("not read")).toBeInTheDocument()
-    expect(screen.getByTestId("publicity-sub")).toHaveTextContent(/not showing you a zero/i)
-  })
-
-  it("distinguishes an empty window from a failed read", () => {
-    render(<PublicityCard profile={profileOf({ publicitySessions: [] })} />)
-    expect(screen.getByText(/no sessions in this window/i)).toBeInTheDocument()
-    expect(screen.getByTestId("publicity-sub")).toHaveTextContent(/nothing here to make public/i)
+    expect(ledger).toHaveTextContent(/08 Share/i)
+    expect(ledger).toHaveTextContent(/me\/recap/i)
+    expect(ledger).toHaveTextContent(/me\/activity for the peak hour/i)
   })
 })

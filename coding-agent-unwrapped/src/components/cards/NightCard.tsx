@@ -14,7 +14,7 @@ export function NightCard({ profile }: UnwrappedCardProps) {
   return (
     <CardFrame
       label="Night shift"
-      index={4}
+      index={3}
       mark="double-diamond"
       colour="black"
       proof={

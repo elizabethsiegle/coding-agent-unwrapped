@@ -9,6 +9,9 @@ import { UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 import { ColophonCard, CoverCard, ShareCard } from "./cards"
 import { CARD_ORDER, UnwrappedDeck, UnwrappedDeckSkeleton } from "./UnwrappedDeck"
 
+/** Any handle: these assert on key shape and read plumbing, not on whose year it is. */
+const HANDLE = "someone"
+
 const recap = {
   daily: [
     { date: "2026-04-11", count: 5 },
@@ -22,7 +25,6 @@ const referenceProfile = buildProfile({
   handle: "lizzie",
   recap,
   months: [],
-  trails: [],
   hourly: [{ hour: 16, value: 4 }],
   hoursWindowLabel: "last 6 months",
   timezone: "UTC",
@@ -35,14 +37,14 @@ afterEach(() => {
 describe("UnwrappedDeck", () => {
   it("renders one section per card and starts on the first", () => {
     render(<UnwrappedDeck profile={referenceProfile} />)
-    expect(screen.getAllByRole("region")).toHaveLength(12)
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 12")
+    expect(screen.getAllByRole("region")).toHaveLength(10)
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 10")
   })
 
   it("advances to the next card", async () => {
     render(<UnwrappedDeck profile={referenceProfile} />)
     await userEvent.click(screen.getByRole("button", { name: /next card/i }))
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("02 / 12")
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("02 / 10")
   })
 
   it("goes back, and disables previous on the first card and next on the last", async () => {
@@ -50,20 +52,20 @@ describe("UnwrappedDeck", () => {
     expect(screen.getByRole("button", { name: /previous card/i })).toBeDisabled()
     await userEvent.click(screen.getByRole("button", { name: /next card/i }))
     await userEvent.click(screen.getByRole("button", { name: /previous card/i }))
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 12")
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 10")
     for (let i = 0; i < 11; i++) {
       await userEvent.click(screen.getByRole("button", { name: /next card/i }))
     }
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("12 / 12")
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("10 / 10")
     expect(screen.getByRole("button", { name: /next card/i })).toBeDisabled()
   })
 
   it("moves with the arrow keys", async () => {
     render(<UnwrappedDeck profile={referenceProfile} />)
     await userEvent.keyboard("{ArrowRight}")
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("02 / 12")
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("02 / 10")
     await userEvent.keyboard("{ArrowLeft}")
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 12")
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 10")
   })
 
   it("keeps every card in the document so none depends on animation to be readable", () => {
@@ -95,7 +97,7 @@ describe("UnwrappedDeck", () => {
     track.scrollTo = vi.fn()
 
     fireEvent.click(screen.getByRole("button", { name: /next card/i }))
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("02 / 12")
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("02 / 10")
 
     // Swiped back: the track settles on the card they started from, never reaching card two.
     track.scrollLeft = 0
@@ -104,11 +106,11 @@ describe("UnwrappedDeck", () => {
       vi.advanceTimersByTime(200)
     })
 
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 12")
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 10")
 
     // And the next Next advances by one from there rather than skipping the card.
     fireEvent.click(screen.getByRole("button", { name: /next card/i }))
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("02 / 12")
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("02 / 10")
   })
 
   it("takes a reader's touch as the end of a button's navigation", () => {
@@ -131,21 +133,19 @@ describe("UnwrappedDeck", () => {
     track.scrollLeft = 2000
     fireEvent.scroll(track)
 
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("03 / 12")
+    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("03 / 10")
   })
 
-  it("registers the twelve cards in order", () => {
+  it("registers the ten cards in order", () => {
     expect(CARD_ORDER.map((c) => c.id)).toEqual([
       "cover",
       "year",
-      "trails",
       "rhythm",
       "night",
       "agents",
       "words",
       "skills",
       "persona",
-      "publicity",
       "share",
       "colophon",
     ])
@@ -163,7 +163,7 @@ describe("the year the deck queries", () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date("2027-01-02T12:00:00Z"))
     try {
-      const since = unwrappedWindowQueryOptions(UNWRAPPED_YEAR).queryKey[0].since
+      const since = unwrappedWindowQueryOptions(HANDLE, UNWRAPPED_YEAR).queryKey[0].since
       const queriedYear = since.slice(0, 4)
 
       // Every surface that names a year: the card header, the share card, the colophon and the

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import { buildProfile, type UnwrappedProfile } from "@/data/unwrappedProfile"
 import type { RecapResponse } from "@/data/unwrappedQueries"
-import type { TrailLike, TrailPhase } from "@/data/unwrappedTrails"
 
 import {
   buildSharePayload,
@@ -16,10 +15,6 @@ import {
 // Shaped after the reference account: window 11 Apr to 10 Nov 2026. The trail titles and the
 // handle below are the private strings the leak test asserts against, so they are deliberately
 // recognisable: real repository names and a real stalled trail title.
-
-const PRIVATE_REPO = "demos3idkman"
-const OTHER_PRIVATE_REPO = "sf-voter-guides"
-const PRIVATE_TRAIL_TITLE = "make background red"
 
 function datesBetween(first: string, last: string): string[] {
   const out: string[] = []
@@ -79,21 +74,6 @@ function recapOf(input: {
   } as unknown as RecapResponse
 }
 
-function trail(number: number, phase: TrailPhase, title: string): TrailLike {
-  return { id: `t-${number}`, number, phase, title, url: `https://entire.com/trails/${number}` }
-}
-
-// Every title here is private user content. The stalled picker needs three words or more.
-function referenceTrails(): TrailLike[] {
-  return [
-    trail(1, "complete", `ship the ${PRIVATE_REPO} rewrite`),
-    trail(2, "complete", `port ${OTHER_PRIVATE_REPO} to the new worker`),
-    trail(3, "building", "a half finished navigation bar"),
-    trail(4, "planning", PRIVATE_TRAIL_TITLE),
-    trail(5, "planning", `redesign the ${OTHER_PRIVATE_REPO} landing page`),
-  ]
-}
-
 const REFERENCE_HOURS = [
   { hour: 9, value: 88 },
   { hour: 14, value: 121 },
@@ -110,7 +90,6 @@ function profileOf(overrides: Partial<Parameters<typeof buildProfile>[0]> = {}):
       skills: PLANNER_SKILLS,
     }),
     months: [],
-    trails: referenceTrails(),
     hourly: REFERENCE_HOURS,
     hourStats: { continuity_hours: 2.8 },
     hoursWindowLabel: "13 May to 10 Nov 2026",
@@ -120,16 +99,6 @@ function profileOf(overrides: Partial<Parameters<typeof buildProfile>[0]> = {}):
 }
 
 const referenceProfile = profileOf()
-const partialTrailsProfile = profileOf({ trailsPartial: true })
-// The same five trails plus three that were closed: eight trails, two of them complete.
-const closedTrailsProfile = profileOf({
-  trails: [
-    ...referenceTrails(),
-    trail(6, "closed", "abandon the second worker rewrite"),
-    trail(7, "closed", "retire the old settings screen"),
-    trail(8, "closed", "drop the experimental importer"),
-  ],
-})
 const noHourRowsProfile = profileOf({
   hourly: [],
   hourStats: undefined,
@@ -141,7 +110,6 @@ const emptyProfile = profileOf({
     agents: {},
     summary: { checkpoints: 0, sessions: 0, tokens: 0, repoCount: 0 },
   }),
-  trails: [],
   hourly: [],
   hourStats: undefined,
   hoursWindowLabel: "no hourly activity",
@@ -165,48 +133,28 @@ describe("the share payload", () => {
     ])
   })
 
-  it("never emits repository or trail names even with every field on", () => {
+  it("never emits repository or skill names even with every field on", () => {
     const text = JSON.stringify(buildSharePayload(referenceProfile, ALL_FIELDS))
     // Paired with the negatives so an empty payload cannot pass this test by doing nothing.
     expect(text).toContain(String(referenceProfile.totals.checkpoints))
     expect(text).not.toMatch(/demos3idkman|sf-voter-guides|background red/)
-    for (const stalled of referenceProfile.trails.stalled) {
-      expect(text).not.toContain(stalled.title)
-    }
     for (const skill of referenceProfile.skills) {
       expect(text).not.toContain(skill.skill)
     }
   })
 
-  it("never emits the persona sentence, which describes trail contents", () => {
+  // `persona.why` quotes skill names and their counts, which say what somebody works on.
+  it("never emits the persona sentence, only the title", () => {
     const text = JSON.stringify(buildSharePayload(referenceProfile, ALL_FIELDS))
     expect(referenceProfile.persona.title).toBe("THE PLANNER")
     expect(text).toContain("THE PLANNER")
     expect(text).not.toContain(referenceProfile.persona.why)
-    expect(text).not.toMatch(/planning phase/)
   })
 
   it("always carries the covered window", () => {
     expect(JSON.stringify(buildSharePayload(referenceProfile, new Set()))).toContain(
       "11 Apr to 10 Nov 2026",
     )
-  })
-
-  it("labels a possibly truncated trail count rather than claiming a total", () => {
-    const whole = labelsOf(referenceProfile, new Set(["trails"]))
-    const partial = labelsOf(partialTrailsProfile, new Set(["trails"]))
-    expect(whole).toContain(SHARE_LABELS.trails)
-    expect(partial).not.toContain(SHARE_LABELS.trails)
-    expect(partial).toContain(SHARE_LABELS.trailsPartial)
-  })
-
-  // This denominator goes on a public image, so a short one is a public wrong number: the
-  // reader can count their own trail list and get a different answer.
-  it("counts every trail phase in the exported denominator, closed included", () => {
-    const rows = buildSharePayload(closedTrailsProfile, new Set(["trails"]))
-    const trails = rows.find((row) => row.label === SHARE_LABELS.trails)
-    expect(closedTrailsProfile.trails.phases.closed).toBe(3)
-    expect(trails?.value).toBe("2 of 8 complete")
   })
 
   it("does not export a peak hour when there are no hourly rows", () => {
@@ -249,7 +197,7 @@ describe("the share payload", () => {
   })
 
   it("never emits NaN, Infinity or an empty value", () => {
-    for (const profile of [referenceProfile, partialTrailsProfile, noHourRowsProfile, emptyProfile])
+    for (const profile of [referenceProfile, noHourRowsProfile, emptyProfile])
       for (const row of buildSharePayload(profile, ALL_FIELDS)) {
         expect(row.value).not.toMatch(/NaN|Infinity/)
         expect(row.value.length).toBeGreaterThan(0)
@@ -258,8 +206,8 @@ describe("the share payload", () => {
   })
 
   it("offers one toggle per field, each with a label", () => {
-    expect(SHARE_FIELDS).toHaveLength(8)
-    expect(new Set(SHARE_FIELDS.map((f) => f.id)).size).toBe(8)
+    expect(SHARE_FIELDS).toHaveLength(7)
+    expect(new Set(SHARE_FIELDS.map((f) => f.id)).size).toBe(7)
     for (const field of SHARE_FIELDS) expect(field.label.length).toBeGreaterThan(0)
   })
 })
@@ -269,14 +217,6 @@ describe("a public image from an account whose reads did not all come back", () 
   // reloaded; a posted PNG cannot. So a row whose source failed is absent from the payload, not
   // present at zero, whatever the toggles say.
   const everyField = new Set<ShareFieldId>(SHARE_FIELDS.map((f) => f.id))
-
-  it("omits the trails row when the trail list did not load", () => {
-    const rows = buildSharePayload(profileOf({ trails: [], trailsUnavailable: true }), everyField)
-    const labels = rows.map((r) => r.label)
-    expect(labels).not.toContain(SHARE_LABELS.trails)
-    expect(labels).not.toContain(SHARE_LABELS.trailsPartial)
-    expect(rows.map((r) => r.value)).not.toContain("0 of 0 complete")
-  })
 
   it("omits the peak hour when the hourly read did not load", () => {
     const rows = buildSharePayload(
@@ -291,8 +231,6 @@ describe("a public image from an account whose reads did not all come back", () 
   it("still exports the rows whose own source came back", () => {
     const rows = buildSharePayload(
       profileOf({
-        trails: [],
-        trailsUnavailable: true,
         hourly: [],
         hourStats: undefined,
         hoursUnavailable: true,

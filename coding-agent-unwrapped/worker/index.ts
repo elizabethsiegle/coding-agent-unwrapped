@@ -26,7 +26,14 @@ const MAX_LIMIT = 2000
 export interface Env {
   /** CLI bearer token: `wrangler secret put ENTIRE_TOKEN`. Never sent to the browser. */
   ENTIRE_TOKEN?: string
+  /** The handle that token belongs to. Public: the deck prints it on every card. */
+  UNWRAPPED_HANDLE?: string
   ASSETS: { fetch: (request: Request) => Promise<Response> }
+}
+
+/** Lower-cased, trimmed, no leading "@". The form a handle is compared in, never displayed in. */
+export function normalizeHandle(raw: string | null | undefined): string {
+  return (raw ?? "").trim().replace(/^@+/, "").toLowerCase()
 }
 
 type Builder = (params: URLSearchParams) => string | null
@@ -95,8 +102,42 @@ export default {
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request)
     if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405)
 
+    // Who the deck is for. The Worker holds one token, so this is the one handle it can answer
+    // for; everything else is a question it has no credential to ask.
+    if (url.pathname === "/api/owner") {
+      return json({ handle: env.UNWRAPPED_HANDLE ?? null }, 200)
+    }
+
     const build = ROUTES[url.pathname]
     if (!build) return json({ error: "not_found" }, 404)
+
+    const asked = normalizeHandle(url.searchParams.get("handle"))
+    if (!asked) return json({ error: "bad_request", detail: "No handle given." }, 400)
+
+    const owner = normalizeHandle(env.UNWRAPPED_HANDLE)
+    if (!owner || asked !== owner) {
+      /*
+       * 501, not 404, and deliberately the same answer for every handle that is not the owner.
+       *
+       * The figures come from /api/v1/me/recap, which reports on whoever holds the credential
+       * and takes no user parameter. There is no endpoint on entire.com today that returns a
+       * recap for a named account: the one that would, GET /api/v1/public/accounts/{username}
+       * /recap, is designed but unbuilt. So this is not "no such user", it is "this deck cannot
+       * read anyone else's year", and saying 404 would claim knowledge it does not have.
+       *
+       * Answering identically whether or not the account exists also keeps this from being an
+       * account-existence oracle, which a handle-keyed endpoint otherwise becomes for free.
+       */
+      return json(
+        {
+          error: "not_implemented",
+          detail:
+            "This deck can only read the account its own token belongs to. Reading somebody " +
+            "else's year needs a public, handle-keyed endpoint that entire.com does not have yet.",
+        },
+        501,
+      )
+    }
 
     const token = env.ENTIRE_TOKEN
     if (!token) {

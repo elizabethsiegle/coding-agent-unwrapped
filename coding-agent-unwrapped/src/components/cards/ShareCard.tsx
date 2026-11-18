@@ -26,7 +26,7 @@ export function ShareCard({ profile }: UnwrappedCardProps) {
   return (
     <CardFrame
       label="Share"
-      index={10}
+      index={8}
       mark="circle"
       colour="green"
       proof={

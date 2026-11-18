@@ -161,7 +161,7 @@ export function AgentsCard({ profile }: UnwrappedCardProps) {
   return (
     <CardFrame
       label="Agents"
-      index={5}
+      index={4}
       mark="square"
       colour="pine"
       proof={

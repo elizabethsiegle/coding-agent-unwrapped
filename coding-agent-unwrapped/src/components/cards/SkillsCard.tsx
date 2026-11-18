@@ -15,7 +15,7 @@ export function SkillsCard({ profile }: UnwrappedCardProps) {
   return (
     <CardFrame
       label="Skills"
-      index={7}
+      index={6}
       mark="square"
       colour="blue"
       proof={

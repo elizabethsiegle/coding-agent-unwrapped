@@ -8,11 +8,9 @@ import {
   CoverCard,
   NightCard,
   PersonaCard,
-  PublicityCard,
   RhythmCard,
   ShareCard,
   SkillsCard,
-  TrailsCard,
   WordsCard,
   YearCard,
 } from "./cards"
@@ -25,18 +23,16 @@ export interface DeckCard {
 }
 
 // Each card owns a labelled <section>, which is already a region landmark, and the label here is
-// the one it renders. Twelve entries, in this order: the deck and its tests depend on both.
+// the one it renders. Ten entries, in this order: the deck and its tests depend on both.
 export const CARD_ORDER: DeckCard[] = [
   { id: "cover", label: "Cover", Component: CoverCard },
   { id: "year", label: "Your year", Component: YearCard },
-  { id: "trails", label: "Trails", Component: TrailsCard },
   { id: "rhythm", label: "Rhythm", Component: RhythmCard },
   { id: "night", label: "Night shift", Component: NightCard },
   { id: "agents", label: "Agents", Component: AgentsCard },
   { id: "words", label: "Words", Component: WordsCard },
   { id: "skills", label: "Skills", Component: SkillsCard },
   { id: "persona", label: "Persona", Component: PersonaCard },
-  { id: "publicity", label: "What's public", Component: PublicityCard },
   { id: "share", label: "Share", Component: ShareCard },
   { id: "colophon", label: "Colophon", Component: ColophonCard },
 ]

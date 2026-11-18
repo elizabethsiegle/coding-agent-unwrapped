@@ -1,26 +1,26 @@
 import type { UnwrappedProfile } from "@/data/unwrappedProfile"
-import { trailTotal } from "@/data/unwrappedTrails"
 
 import { hourLabel } from "./cards/CardFrame"
 
 /**
  * The export boundary.
  *
- * The deck is private to the person reading it, so its cards may name repositories and trails.
+ * The deck is private to the person reading it, so its cards may name repositories.
  * A share image is posted in public, so whatever reaches it is public forever. Every value this
  * module emits is therefore a count, a date, the handle, or one of the fixed persona titles.
  * Repository names, project names, trail titles, prompt text and session titles have no path
  * into a row here, whatever the toggles say.
  *
- * `persona.why` in particular is off limits: it describes trail contents ("three of them just
- * changing a background colour"), so only `persona.title` and a counts-only line are emitted.
+ * `persona.why` in particular is off limits: it quotes skill names and their counts, which say
+ * what somebody works on. Only `persona.title`, from a fixed set, and a counts-only line below
+ * it are emitted.
  *
  * Keeping this in a pure function rather than in the component is the point. A guard inside
  * `ShareComposer` only protects `ShareComposer`; a guard here is covered by shareFields.test.ts
  * and protects every future caller.
  */
 export type ShareFieldId =
-  "handle" | "checkpoints" | "activeDays" | "trails" | "streak" | "repos" | "peakHour" | "persona"
+  "handle" | "checkpoints" | "activeDays" | "streak" | "repos" | "peakHour" | "persona"
 
 export interface ShareField {
   id: ShareFieldId
@@ -33,17 +33,11 @@ export interface ShareRow {
   value: string
 }
 
-/**
- * Row labels, exported so the composer can place a row without re-deriving it from the profile.
- * `trails` and `trailsPartial` are two labels for one field: the partial one is used when the
- * trail list came back as a bounded first page.
- */
+/** Row labels, exported so the composer can place a row without re-deriving it from the profile. */
 export const SHARE_LABELS = {
   handle: "Handle",
   checkpoints: "Checkpoints",
   activeDays: "Active days",
-  trails: "Trails",
-  trailsPartial: "Trails so far",
   streak: "Longest streak",
   repos: "Repos",
   peakHour: "Peak hour",
@@ -67,7 +61,6 @@ export const SHARE_FIELDS: ShareField[] = [
   { id: "activeDays", label: "Active days", defaultOn: true },
   { id: "streak", label: "Longest streak", defaultOn: true },
   { id: "repos", label: "Repos", defaultOn: true },
-  { id: "trails", label: "Trails", defaultOn: true },
   { id: "persona", label: "Persona", defaultOn: true },
   { id: "peakHour", label: "Peak hour and time zone", defaultOn: false },
 ]
@@ -102,7 +95,7 @@ export function buildSharePayload(
   profile: UnwrappedProfile,
   enabled: Set<ShareFieldId>,
 ): ShareRow[] {
-  const { calendar, hours, persona, totals, trails, window } = profile
+  const { calendar, hours, persona, totals, window } = profile
   const activeDays = window?.activeDays ?? 0
   const rows: ShareRow[] = []
 
@@ -126,18 +119,6 @@ export function buildSharePayload(
     rows.push({ label: SHARE_LABELS.repos, value: String(totals.repos) })
   }
 
-  // Phase counts, never titles. When the trail list may be truncated the row is kept and its
-  // label says so, because a row that silently disappears reads as a bug and a count presented
-  // flat would read as a definitive total. The denominator is every phase, closed included:
-  // this one goes on a public image, so a short denominator is a public wrong number.
-  const trailsCounted = trailTotal(trails.phases)
-  if (enabled.has("trails") && trailsCounted > 0) {
-    rows.push({
-      label: trails.isPartial ? SHARE_LABELS.trailsPartial : SHARE_LABELS.trails,
-      value: `${trails.phases.complete} of ${trailsCounted} complete`,
-    })
-  }
-
   // `hours.peakHour` is 0 for an empty hour record, which would print as a confident midnight.
   if (enabled.has("peakHour") && !hours.isEmpty) {
     rows.push({
@@ -146,8 +127,8 @@ export function buildSharePayload(
     })
   }
 
-  // The title is from a fixed set. The line under it is counts only: `persona.why` names what
-  // the trails were about and must never be exported.
+  // The title is from a fixed set. The line under it is counts only: `persona.why` names the
+  // skills behind the title and must never be exported.
   if (enabled.has("persona") && persona.title !== "" && totals.checkpoints > 0) {
     rows.push({ label: SHARE_LABELS.persona, value: persona.title })
     // That line repeats the checkpoint and active-day figures verbatim, and it is painted into

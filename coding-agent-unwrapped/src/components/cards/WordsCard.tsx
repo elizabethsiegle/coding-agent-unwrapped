@@ -9,7 +9,7 @@ export function WordsCard({ profile }: UnwrappedCardProps) {
   return (
     <CardFrame
       label="Words"
-      index={6}
+      index={5}
       mark="circle"
       colour="slate"
       proof={

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import { buildProfile, formatHoursWindowLabel, formatWindowLabel } from "./unwrappedProfile"
 import type { RecapResponse } from "./unwrappedQueries"
-import type { TrailLike } from "./unwrappedTrails"
 
 type Row = { date: string; count: number }
 
@@ -74,35 +73,10 @@ const referenceMonths = [
   },
 ]
 
-const trails: TrailLike[] = [
-  ...Array.from({ length: 26 }, (_, i) => ({
-    id: `c-${i}`,
-    number: i + 1,
-    url: `u${i}`,
-    title: "done thing",
-    phase: "complete" as const,
-  })),
-  ...Array.from({ length: 13 }, (_, i) => ({
-    id: `b-${i}`,
-    number: 100 + i,
-    url: `b${i}`,
-    title: "build thing",
-    phase: "building" as const,
-  })),
-  ...Array.from({ length: 11 }, (_, i) => ({
-    id: `p-${i}`,
-    number: 200 + i,
-    url: `p${i}`,
-    title: `plan the big thing ${i}`,
-    phase: "planning" as const,
-  })),
-]
-
 const referenceInput = {
   handle: "lizzie",
   recap: referenceRecap,
   months: referenceMonths,
-  trails,
   hourly: [{ hour: 16, value: 424 }],
   hoursWindowLabel: "last 12 months",
   timezone: "Europe/London",
@@ -112,7 +86,6 @@ const emptyInput = {
   handle: "newbie",
   recap: recapOf({ daily: [{ date: "2026-11-10", count: 0 }], checkpoints: 0 }),
   months: [],
-  trails: [],
   hourly: [],
   hoursWindowLabel: "no tracked activity",
   timezone: "UTC",
@@ -183,8 +156,6 @@ describe("buildProfile", () => {
     expect(p.calendar.busiest).toEqual({ date: "2026-09-09", count: 53 })
     expect(p.skills[0]).toEqual({ skill: "superpowers:brainstorming", count: 219 })
     expect(p.persona.title).toBe("THE PLANNER")
-    expect(p.trails.phases).toEqual({ complete: 26, building: 13, planning: 11, closed: 0 })
-    expect(p.trails.stalled.length).toBeGreaterThan(0)
     expect(p.hours.peakHour).toBe(16)
     expect(p.hoursWindowLabel).toBe("last 12 months")
   })
@@ -254,17 +225,9 @@ describe("formatHoursWindowLabel", () => {
   })
 })
 
-describe("trails partial flag", () => {
-  it("defaults to complete and carries the caller's partial flag", () => {
-    expect(buildProfile(referenceInput).trails.isPartial).toBe(false)
-    expect(buildProfile({ ...referenceInput, trailsPartial: true }).trails.isPartial).toBe(true)
-  })
-})
-
 describe("buildProfile with reads that did not come back", () => {
   it("defaults every source to present, so a full read is unchanged", () => {
     const profile = buildProfile(referenceInput)
-    expect(profile.trails.isUnavailable).toBe(false)
     expect(profile.hoursUnavailable).toBe(false)
     expect(profile.monthsMissing).toBe(0)
   })
@@ -291,12 +254,6 @@ describe("buildProfile with reads that did not come back", () => {
     expect(profile.isEmpty).toBe(false)
   })
 
-  it("marks a missing trail list rather than reporting an account with no trails", () => {
-    const profile = buildProfile({ ...referenceInput, trails: [], trailsUnavailable: true })
-    expect(profile.trails.isUnavailable).toBe(true)
-    expect(profile.trails.phases).toMatchObject({ complete: 0, planning: 0, building: 0 })
-  })
-
   it("marks a missing hour read, which otherwise looks like an account that never works", () => {
     const profile = buildProfile({ ...referenceInput, hourly: [], hoursUnavailable: true })
     expect(profile.hoursUnavailable).toBe(true)
@@ -309,8 +266,6 @@ describe("buildProfile with reads that did not come back", () => {
     const profile = buildProfile({
       ...referenceInput,
       months: referenceMonths.map((m) => ({ ...m, recap: null })),
-      trails: [],
-      trailsUnavailable: true,
       hourly: [],
       hoursUnavailable: true,
     })

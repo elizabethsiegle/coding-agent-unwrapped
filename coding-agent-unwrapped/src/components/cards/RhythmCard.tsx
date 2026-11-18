@@ -85,7 +85,7 @@ export function RhythmCard({ profile }: UnwrappedCardProps) {
   return (
     <CardFrame
       label="Rhythm"
-      index={3}
+      index={2}
       mark="diamond"
       colour="brass"
       proof={

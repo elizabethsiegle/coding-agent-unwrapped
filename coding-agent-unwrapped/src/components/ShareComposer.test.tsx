@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { buildProfile, type UnwrappedProfile } from "@/data/unwrappedProfile"
 import type { RecapResponse } from "@/data/unwrappedQueries"
-import type { TrailLike } from "@/data/unwrappedTrails"
 import { UNWRAPPED_LABEL, UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 
 import {
@@ -61,11 +60,6 @@ function recapOf(input: {
   } as unknown as RecapResponse
 }
 
-const TRAILS: TrailLike[] = [
-  { id: "t-1", number: 1, phase: "complete", title: "ship the demos3idkman rewrite", url: "u" },
-  { id: "t-2", number: 2, phase: "planning", title: "make background red", url: "u" },
-]
-
 function profileOf(overrides: Partial<Parameters<typeof buildProfile>[0]> = {}): UnwrappedProfile {
   return buildProfile({
     handle: "lizzie",
@@ -78,7 +72,6 @@ function profileOf(overrides: Partial<Parameters<typeof buildProfile>[0]> = {}):
       repoCount: 45,
     }),
     months: [],
-    trails: TRAILS,
     hourly: [{ hour: 16, value: 140 }],
     hourStats: { continuity_hours: 2.8 },
     hoursWindowLabel: "13 May to 10 Nov 2026",
@@ -95,7 +88,6 @@ const emptyProfile = profileOf({
     checkpoints: 0,
     repoCount: 0,
   }),
-  trails: [],
   hourly: [],
   hourStats: undefined,
   hoursWindowLabel: "no hourly activity",
@@ -402,7 +394,7 @@ describe("the exported image", () => {
   it("keeps the long-form values that caused it inside their column", () => {
     const painted = paint(referenceProfile, ALL_FIELDS, EXPORT_SIZES.square)
     const columnWidth = (EXPORT_SIZES.square.width - 144) / 2
-    for (const text of ["1 of 2 complete", "16:00 Europe/London"]) {
+    for (const text of ["16:00 Europe/London"]) {
       const item = painted.find((p) => p.text === text)
       expect(item, `${text} never reached the file`).toBeDefined()
       expect(item!.width).toBeLessThanOrEqual(columnWidth)

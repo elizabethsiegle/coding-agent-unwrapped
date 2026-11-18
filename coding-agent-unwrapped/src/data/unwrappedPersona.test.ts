@@ -81,26 +81,23 @@ describe("mergeSkills", () => {
 })
 
 describe("derivePersona", () => {
-  it("names the planner when planning skills lead and trails sit in planning", () => {
+  it("names the planner when planning skills lead", () => {
     const p = derivePersona({
       skills: plannerSkills,
-      phases: { complete: 26, building: 13, planning: 11, closed: 0 },
       story: loyalStory,
       nightShare: 0.12,
     })
     expect(p.title).toBe("THE PLANNER")
-    expect(p.basis).toContain("skills")
-    expect(p.basis).toContain("trail-phases")
+    expect(p.basis).toEqual(["skills"])
   })
 
-  it("does not name the planner when no trail is in planning", () => {
-    const p = derivePersona({
-      skills: plannerSkills,
-      phases: { complete: 40, building: 0, planning: 0, closed: 0 },
-      story: loyalStory,
-      nightShare: 0.12,
-    })
-    expect(p.title).not.toBe("THE PLANNER")
+  // The title used to require trail phases as corroboration, and that read is gone. The
+  // sentence under it must therefore quote skills and nothing else, or it would be citing
+  // evidence this deck never had.
+  it("explains the planner from skill counts alone", () => {
+    const p = derivePersona({ skills: plannerSkills, story: loyalStory, nightShare: 0.12 })
+    expect(p.why).not.toMatch(/trail/i)
+    expect(p.why).toMatch(/most-used skills/)
   })
 
   it("does not name the planner when only one planning skill is near the top", () => {
@@ -110,7 +107,6 @@ describe("derivePersona", () => {
         { skill: "cloudflare", count: 8 },
         { skill: "claude-api", count: 7 },
       ],
-      phases: { complete: 1, building: 0, planning: 5, closed: 0 },
       story: loyalStory,
       nightShare: 0,
     })
@@ -123,7 +119,6 @@ describe("derivePersona", () => {
         { skill: "x:executing-plans", count: 9 },
         { skill: "superpowers:brainstorming", count: 8 },
       ],
-      phases: { complete: 0, building: 0, planning: 1, closed: 0 },
       story: noneStory,
       nightShare: 0,
     })
@@ -133,7 +128,6 @@ describe("derivePersona", () => {
   it("fires the switch-hitter only when the newcomer outright out-totals the lead", () => {
     const base = {
       skills: [],
-      phases: { complete: 1, building: 1, planning: 0, closed: 0 },
       nightShare: 0,
     }
     expect(derivePersona({ ...base, story: secondAgent }).title).not.toBe("THE SWITCH-HITTER")
@@ -148,7 +142,6 @@ describe("derivePersona", () => {
   it("names the night shift at a quarter of activity after dark", () => {
     const p = derivePersona({
       skills: [],
-      phases: { complete: 1, building: 1, planning: 0, closed: 0 },
       story: noneStory,
       nightShare: 0.25,
     })
@@ -156,53 +149,9 @@ describe("derivePersona", () => {
     expect(p.basis).toContain("night-share")
   })
 
-  it("names the finisher at 70 percent complete and never on zero trails", () => {
-    const f = derivePersona({
-      skills: [],
-      phases: { complete: 7, building: 3, planning: 0, closed: 0 },
-      story: noneStory,
-      nightShare: 0,
-    })
-    expect(f.title).toBe("THE FINISHER")
-    const z = derivePersona({
-      skills: [],
-      phases: { complete: 0, building: 0, planning: 0, closed: 0 },
-      story: noneStory,
-      nightShare: 0,
-    })
-    expect(z.title).toBe("THE BUILDER")
-    expect(z.why).not.toContain("NaN")
-  })
-
-  // 7 of 10 live trails reads as 70% complete, but the account has 50 trails: 40 of them are
-  // closed. The completion rate the title rests on has to divide by every trail the user can
-  // count, or the deck hands them a finisher's title they can disprove from their own list.
-  it("divides the completion rate by every trail, closed ones included", () => {
-    const p = derivePersona({
-      skills: [],
-      phases: { complete: 7, building: 0, planning: 3, closed: 40 },
-      story: noneStory,
-      nightShare: 0,
-    })
-    expect(p.title).not.toBe("THE FINISHER")
-    expect(p.title).toBe("THE BUILDER")
-  })
-
-  it("quotes the full trail total in the finisher's reason", () => {
-    const p = derivePersona({
-      skills: [],
-      phases: { complete: 45, building: 1, planning: 1, closed: 3 },
-      story: noneStory,
-      nightShare: 0,
-    })
-    expect(p.title).toBe("THE FINISHER")
-    expect(p.why).toContain("45 of your 50 trails")
-  })
-
   it("falls back to the builder when no rule fires", () => {
     const p = derivePersona({
       skills: [],
-      phases: { complete: 0, building: 1, planning: 0, closed: 0 },
       story: noneStory,
       nightShare: 0,
     })

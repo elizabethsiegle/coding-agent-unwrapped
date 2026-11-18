@@ -104,15 +104,3 @@ export interface ProjectTrailsResponse {
   /** Regions whose page could not be read. A non-empty list means `items` is incomplete. */
   partial: string[]
 }
-
-/**
- * Who the deck is about. On entire.com this came from the signed-in session. Here there is no
- * session, so it is supplied as configuration (see src/config.ts): the token already fixes
- * whose year this is, and the API never names them back.
- */
-export interface AuthUser {
-  username?: string | null
-  display_name?: string | null
-  github_login?: string | null
-  provider?: string | null
-}

@@ -1,15 +1,18 @@
 import type { UnwrappedProfile } from "@/data/unwrappedProfile"
 import { UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 
-import { CardFrame, Headline, Sub, type UnwrappedCardProps } from "./CardFrame"
+import { CardFrame, Headline, pad2, Sub, type UnwrappedCardProps } from "./CardFrame"
 import { BASIS_SOURCES } from "./PersonaCard"
 
 /**
  * This card's whole job is naming where each card's numbers came from, so every row it can get
  * wrong has to be derived rather than written down. The persona row is the one that varies by
- * account: `derivePersona` has five outcomes resting on four different bases, so a fixed
- * "skill counts and trail phases" tells a NIGHT SHIFT user their title came from somewhere it
- * did not. One line per card, eleven cards, eleven rows.
+ * account: `derivePersona` has four outcomes resting on three different bases, so a fixed
+ * "skill counts" tells a NIGHT SHIFT user their title came from somewhere it did not.
+ *
+ * One row per card, numbered from position rather than by hand. The hand-written numbers went
+ * stale the moment a card was removed, and a provenance card that misnumbers its own rows is
+ * wrong about the one thing it exists to be right about.
  */
 function ledgerFor(profile: UnwrappedProfile): Array<{ card: string; source: string }> {
   const basis = profile.persona.basis
@@ -24,37 +27,33 @@ function ledgerFor(profile: UnwrappedProfile): Array<{ card: string; source: str
   const didNotLoad = (source: string) => `${source}: did not load on this visit`
   const hourSource = "/me/activity: hourly_contributions"
   const rhythmSource = "/me/recap for months and streaks, /me/activity for the hour bars"
-  return [
-    { card: "00 Cover", source: "/me/recap: summary.me, repoCount, daily" },
-    { card: "01 Your year", source: "/me/recap: daily rows inside the window" },
+  const rows: Array<{ card: string; source: string }> = [
+    { card: "Cover", source: "/me/recap: summary.me, repoCount, daily" },
+    { card: "Your year", source: "/me/recap: daily rows inside the window" },
+    { card: "Rhythm", source: noHours ? didNotLoad(rhythmSource) : rhythmSource },
+    { card: "Night shift", source: noHours ? didNotLoad(hourSource) : hourSource },
     {
-      card: "02 Trails",
-      source: profile.trails.isUnavailable
-        ? didNotLoad("your trail list")
-        : "your trail list, counted by phase",
-    },
-    { card: "03 Rhythm", source: noHours ? didNotLoad(rhythmSource) : rhythmSource },
-    { card: "04 Night shift", source: noHours ? didNotLoad(hourSource) : hourSource },
-    {
-      card: "05 Agents",
+      card: "Agents",
       source:
         profile.monthsMissing > 0
           ? `/me/recap: agents[].me.checkpoints, one call per month, ${profile.monthsMissing} of which did not load`
           : "/me/recap: agents[].me.checkpoints, one call per month",
     },
-    { card: "06 Words", source: "no source: transcript text is not available here" },
-    { card: "07 Skills", source: "/me/recap: agents[].me.skills" },
-    { card: "08 Persona", source: personaSource },
+    { card: "Words", source: "no source: transcript text is not available here" },
+    { card: "Skills", source: "/me/recap: agents[].me.skills" },
+    { card: "Persona", source: personaSource },
     {
-      // Every source `buildSharePayload` can draw on, not only the two this row used to name.
-      // The trails row reads the trail list, and a provenance card that omits one of its own
-      // three sources is wrong about the single thing it exists to be right about.
-      card: "09 Share",
+      // Every source `buildSharePayload` can draw on, not only the one this row used to name.
+      card: "Share",
       source:
-        "/me/recap, your trail list for the trails row, and /me/activity for the peak hour when that toggle is on: the card names each row",
+        "/me/recap, and /me/activity for the peak hour when that toggle is on: the card names each row",
     },
-    { card: "10 Colophon", source: "this card: written from the ten above, nothing fetched" },
   ]
+  rows.push({
+    card: "Colophon",
+    source: `this card: written from the ${rows.length} above, nothing fetched`,
+  })
+  return rows.map((row, i) => ({ ...row, card: `${pad2(i)} ${row.card}` }))
 }
 
 export function ColophonCard({ profile }: UnwrappedCardProps) {
@@ -63,7 +62,7 @@ export function ColophonCard({ profile }: UnwrappedCardProps) {
   return (
     <CardFrame
       label="Colophon"
-      index={11}
+      index={9}
       mark="square"
       colour="slate"
       proof={

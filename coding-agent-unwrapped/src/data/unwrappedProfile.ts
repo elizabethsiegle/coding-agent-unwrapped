@@ -19,21 +19,8 @@ import {
 } from "./unwrappedCalendar"
 import { deriveHours, type HourProfile } from "./unwrappedHours"
 import { derivePersona, mergeSkills, type Persona, type SkillCount } from "./unwrappedPersona"
-import {
-  derivePublicity,
-  unavailablePublicity,
-  type PublicitySession,
-  type UnwrappedPublicity,
-} from "./unwrappedPublicity"
 import type { RecapResponse } from "./unwrappedQueries"
 import { deriveTotals, type UnwrappedTotals } from "./unwrappedTotals"
-import {
-  countPhases,
-  pickStalledTrails,
-  type StalledTrail,
-  type TrailLike,
-  type TrailPhaseCounts,
-} from "./unwrappedTrails"
 
 const NO_ACTIVITY_LABEL = "no tracked activity"
 
@@ -67,19 +54,6 @@ export interface UnwrappedProfile {
   agentTotal: number
   skills: SkillCount[]
   persona: Persona
-  trails: {
-    phases: TrailPhaseCounts
-    stalled: StalledTrail[]
-    /** True when the trail list may be truncated, so phase counts are not totals. */
-    isPartial: boolean
-    /**
-     * True when the trail read did not come back at all. The phase counts are then all zero,
-     * which is indistinguishable from an account that has no trails, so anything printing a
-     * trail figure checks this first. The persona included: PLANNER and FINISHER both rest on
-     * phase counts, and an account with neither gets a title it did not earn.
-     */
-    isUnavailable: boolean
-  }
   /** Check `isEmpty` first: `peakHour` is 0 for an empty record. */
   hours: HourProfile
   /**
@@ -100,12 +74,6 @@ export interface UnwrappedProfile {
    * silently moves somebody's 11pm.
    */
   timezone: string
-  /**
-   * How much of your own year a stranger could reach, from a different read over a different
-   * window. It answers "what would anybody else see?", which is a question only the person who
-   * owns the private work is entitled to ask.
-   */
-  publicity: UnwrappedPublicity
   /** True when there is no window or no checkpoints. Cards read this, never decide for themselves. */
   isEmpty: boolean
 }
@@ -119,11 +87,6 @@ export interface UnwrappedProfileInput {
    * counted into `monthsMissing` and then left out, never folded in as a zero month.
    */
   months: Array<{ label: string; month: string; recap: RecapResponse | null }>
-  trails: readonly TrailLike[]
-  /** Whether `trails` may be a truncated list. Defaults to false. */
-  trailsPartial?: boolean
-  /** Whether the trail read failed. `trails` is then empty for want of an answer. */
-  trailsUnavailable?: boolean
   hourly: Array<Pick<HourlyContribution, "hour" | "value">>
   hourStats?: { continuity_hours: number }
   /** Whether the hourly read failed. `hourly` is then empty for want of an answer. */
@@ -131,12 +94,6 @@ export interface UnwrappedProfileInput {
   hoursWindowLabel: string
   /** The zone the hourly read was made in. Stated on the hour cards, never characterised. */
   timezone: string
-  /** The caller's own session rows, for the visibility split. Absent means nothing was read. */
-  publicitySessions?: readonly PublicitySession[]
-  /** Whether that read failed, which is a different thing from reading no sessions. */
-  publicityUnavailable?: boolean
-  /** Whether that read may be truncated, so its counts are a sample rather than totals. */
-  publicityPartial?: boolean
 }
 
 function dayMonthLabel(dateKey: string): string {
@@ -195,13 +152,9 @@ export function buildProfile(input: UnwrappedProfileInput): UnwrappedProfile {
   const agentMonths = deriveAgentMonths(loadedMonths)
   const story = deriveAgentStory(agentMonths, recap, monthsMissing)
   const skills = mergeSkills(recap)
-  const phases = countPhases(input.trails)
   const hours = deriveHours(input.hourly, input.hourStats)
   const monthDrift = monthBucketDrift(agentMonths, recap)
   const monthsTotal = agentMonths.reduce((sum, m) => sum + m.total, 0)
-  const publicity = input.publicityUnavailable
-    ? unavailablePublicity()
-    : derivePublicity(input.publicitySessions ?? [], { isPartial: input.publicityPartial })
 
   return {
     handle: input.handle,
@@ -220,19 +173,12 @@ export function buildProfile(input: UnwrappedProfileInput): UnwrappedProfile {
     monthDrift,
     agentTotal: monthsTotal - monthDrift,
     skills,
-    persona: derivePersona({ skills, phases, story, nightShare: hours.lateShare }),
-    trails: {
-      phases,
-      stalled: pickStalledTrails(input.trails),
-      isPartial: input.trailsPartial ?? false,
-      isUnavailable: input.trailsUnavailable ?? false,
-    },
+    persona: derivePersona({ skills, story, nightShare: hours.lateShare }),
     hours,
     hoursUnavailable: input.hoursUnavailable ?? false,
     monthsMissing,
     hoursWindowLabel: input.hoursWindowLabel,
     timezone: input.timezone,
-    publicity,
     isEmpty: window === null || totals.checkpoints === 0,
   }
 }
