@@ -111,11 +111,28 @@ on this endpoint and the cover card carries the mode alongside the window note.
 ### Jurisdiction: recap is consolidated in the caller's home, and here the caller is nobody
 
 `proxyHomeMe` routes to the **caller's** home jurisdiction. For a handle deck there is no
-caller to route by, and the data belongs to a subject who may be homed elsewhere. The lookup
-therefore has to route by the subject's home jurisdiction, resolved from the account, and a
-subject whose jurisdiction forbids serving this at all has to fail closed rather than fall
-back to a nearer cell. **This is the largest unknown in the design and it is entire-api's
-call, not the front end's.**
+caller to route by, and the data belongs to a subject who may be homed elsewhere.
+
+**Checked on 2026-11-18, and this is worse than it first looks: the BFF cannot learn an
+arbitrary subject's home jurisdiction at all.** `resolve-home.ts` reads it from the
+`home_jurisdiction` claim on the *caller's* login JWT, stamped by entire-core. Neither
+`AccountProfile` nor the `by-username` response carries a jurisdiction, and the one core
+surface that does disclose one, `MeRegionalUnavailable.jurisdiction`, describes the caller's
+own account when it reaches the wrong cell. Nothing hands the gateway a third party's home.
+
+That leaves two routes.
+
+- **Core exposes the subject's jurisdiction**, or entire-api serves the aggregate itself and
+  does its own routing internally. Cleanest, and it is somebody else's change.
+- **The gateway fans out across every routable cell and merges.** The pattern already exists:
+  `buildJurisdictionRouter` plus `listDispatchSetupsAcrossJurisdictions` do exactly this for
+  dispatch setups, on the stated principle that "the gateway is the one layer allowed to
+  address every cell". It costs N calls per deck, and it has a privacy edge of its own: a
+  fanout that comes back with data from exactly one cell tells the caller which jurisdiction
+  holds that person, which is a residency fact about a third party that no card ever shows.
+
+Either way a subject whose jurisdiction forbids serving this has to fail closed rather than
+fall back to a nearer cell.
 
 ### Username resolution exists, but it is gated
 
@@ -208,16 +225,28 @@ say and what to omit. Do not fork the card components.
 ## Phasing
 
 1. entire-api: the public-repo-scoped aggregate, keyed by account, routed by the subject's
-   jurisdiction. Everything else waits on this.
+   jurisdiction. Everything else waits on this, and the jurisdiction question above is the
+   first thing it has to settle.
 2. BFF: `/api/v1/public/accounts/{username}/recap`, resolution plus proxy plus cache policy,
    authenticated gate, rate limit.
 3. Frontend: the route, the mode line, the thin states, the dropped cards.
 4. Only then, if wanted: relax the gate to anonymous.
 
+**Step 3's presentation layer is built** (branch `lizzie/coding-agent-unwrapped` in
+`~/Desktop/entire-os/entire-unwrapped`), ahead of 1 and 2 on purpose: it is the only part that
+does not depend on how the data arrives, and it holds the privacy decisions in one reviewable
+file. `frontend/src/data/unwrapped/unwrappedScope.ts` owns the scope type, the withheld-card
+policy and the disclosure copy; `buildProfile` takes a `scope` and drops any hour rows that
+reach a public deck at the one place the profile is assembled; `UnwrappedDeck` renders the
+cards a scope allows rather than rendering withheld ones empty. What remains for step 3 is the
+route itself, which cannot be written until the endpoint it loads from exists.
+
 ## Open questions
 
-1. **Can entire-api aggregate across a subject's jurisdiction for a non-owner caller?** Gates
-   everything above.
+1. **Partly answered, and it moved.** The BFF cannot resolve a subject's home jurisdiction
+   from anything available to it (see the jurisdiction constraint). So the real question for
+   the API team is which of the two routes they want: core exposing a subject's jurisdiction,
+   or a gateway fanout on the dispatch-setups pattern. Still gates everything above.
 2. **Is there an anonymous repo-keyed trail read?** Gates card 2 and half of card 8.
 3. **Does the `entire-usernames` flag reach enough accounts to make handle decks meaningful,
    and what does a flagless subject's URL do?**
