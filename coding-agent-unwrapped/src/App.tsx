@@ -13,7 +13,7 @@ import {
   unwrappedMonthQueryOptions,
   unwrappedWindowQueryOptions,
 } from "@/data/unwrappedQueries"
-import { UNWRAPPED_LABEL, UNWRAPPED_YEAR } from "@/data/unwrappedYear"
+import { UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 import { ApiError } from "@/lib/api/client"
 
 /** The twelve month windows of the covered year. Constant, so it is built once. */
@@ -47,7 +47,7 @@ function Routed({ signInError }: { signInError: string | null }) {
 
   useEffect(() => {
     document.title = viewer.handle
-      ? `@${viewer.handle} · Coding Agent Unwrapped`
+      ? `@${viewer.handle} — Coding Agent Unwrapped`
       : "Coding Agent Unwrapped"
   }, [viewer.handle])
 
@@ -84,16 +84,19 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
   return (
     <main className="mx-auto flex h-dvh max-h-[46rem] w-full max-w-4xl flex-col px-4 pt-5 pb-6 sm:px-6">
       <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pb-4">
-        <h1 className="font-headline text-2xl text-default sm:text-3xl">Coding Agent Unwrapped</h1>
-        <p className="font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase">
-          @{handle} · {UNWRAPPED_LABEL}
-        </p>
+        <h1 className="font-sign text-lede leading-none font-semibold tracking-tight text-default uppercase">
+          Coding Agent Unwrapped
+        </h1>
+        {/* Was "@handle · Unwrapped 2026" in tracked capitals. A middle-dot meta string is
+            template chrome; the handle is the one thing here worth reading, so it is set as
+            data and the year lives on the cover, which is the card that announces it. */}
+        <p className="font-mono text-legend text-muted">@{handle}</p>
         <span className="ml-auto flex items-baseline gap-4">
           {owned ? (
             signInAvailable ? (
               <a
                 href="/auth/login"
-                className="font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
+                className="font-mono text-note text-muted underline-offset-4 hover:text-default hover:underline"
               >
                 See your own year
               </a>
@@ -101,7 +104,7 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
           ) : (
             <a
               href="/auth/logout"
-              className="font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
+              className="font-mono text-note text-muted underline-offset-4 hover:text-default hover:underline"
             >
               Sign out
             </a>
@@ -129,15 +132,15 @@ function LoadFailure({ error, retry }: { error: Error; retry: () => void }) {
   if (needsSignIn(error)) {
     return (
       <div role="alert" className="flex flex-1 flex-col justify-center gap-5">
-        <p className="font-headline text-3xl leading-tight text-default">
+        <p className="font-headline text-sign leading-tight text-default">
           That sign-in has expired.
         </p>
-        <p className="max-w-prose font-mono text-sm leading-6 text-muted">
+        <p className="max-w-prose font-mono text-body leading-6 text-muted">
           {detail ?? "Sign in again to read your year."}
         </p>
         <a
           href="/auth/login"
-          className="self-start border border-default px-3 py-1.5 font-mono text-xs text-default hover:bg-[var(--surface-muted)]"
+          className="self-start border border-default px-3 py-1.5 font-mono text-note text-default hover:bg-[var(--surface-muted)]"
         >
           Sign in again
         </a>
@@ -147,14 +150,14 @@ function LoadFailure({ error, retry }: { error: Error; retry: () => void }) {
 
   return (
     <div role="alert" className="flex flex-1 flex-col justify-center gap-4">
-      <p className="font-headline text-2xl text-default">Could not load the year.</p>
-      <p className="max-w-prose font-mono text-sm leading-6 text-muted">
+      <p className="font-headline text-lede text-default">Could not load the year.</p>
+      <p className="max-w-prose font-mono text-body leading-6 text-muted">
         {detail ?? "The recap read did not come back."}
       </p>
       <button
         type="button"
         onClick={retry}
-        className="self-start border border-default px-3 py-1.5 font-mono text-xs text-default hover:bg-[var(--surface-muted)]"
+        className="self-start border border-default px-3 py-1.5 font-mono text-note text-default hover:bg-[var(--surface-muted)]"
       >
         Try again
       </button>

@@ -166,10 +166,14 @@ describe("the year the deck queries", () => {
       const since = unwrappedWindowQueryOptions(HANDLE, UNWRAPPED_YEAR).queryKey[0].since
       const queriedYear = since.slice(0, 4)
 
-      // Every surface that names a year: the card header, the share card, the colophon and the
-      // share image's own preview, which carries the stamp burnt into the exported file.
+      // Every surface that names a year: the cover, the share card, the colophon and the share
+      // image's own preview, which carries the stamp burnt into the exported file.
+      //
+      // The cover sets the year as its own element beside the wordmark rather than as part of
+      // it, so the match is on the year itself. What this guards is that the figures and the
+      // year on screen came from the same query, not how the two are typeset.
       expect(render(<CoverCard profile={referenceProfile} />).container.textContent).toContain(
-        `Unwrapped ${queriedYear}`,
+        queriedYear,
       )
       // The share card used to say the year twice, in an eyebrow and in its header. The eyebrow
       // went so the send controls would fit above the fold; the header still carries the year,

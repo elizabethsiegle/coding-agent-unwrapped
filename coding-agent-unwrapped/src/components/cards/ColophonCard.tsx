@@ -81,17 +81,17 @@ export function ColophonCard({ profile }: UnwrappedCardProps) {
 
       <dl
         data-testid="colophon-ledger"
-        className="flex flex-col divide-y divide-subtle border-y border-subtle font-mono text-xs"
+        className="flex flex-col divide-y divide-subtle border-y border-subtle font-mono text-note"
       >
         {ledger.map((row) => (
           <div key={row.card} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:gap-6">
-            <dt className="w-36 shrink-0 tracking-[0.1em] text-muted uppercase">{row.card}</dt>
+            <dt className="w-36 shrink-0 text-muted">{row.card}</dt>
             <dd className="text-default">{row.source}</dd>
           </div>
         ))}
       </dl>
 
-      <p className="max-w-prose font-mono text-xs leading-6 text-muted">
+      <p className="max-w-prose font-mono text-note leading-6 text-muted">
         The session that designed this deck is itself a checkpoint in your {UNWRAPPED_YEAR}. It will
         show up in next year&apos;s.
       </p>

@@ -11,8 +11,8 @@ const VARIANTS: Record<Variant, string> = {
 }
 
 const SIZES: Record<Size, string> = {
-  small: "h-8 px-3 text-xs",
-  medium: "h-9 px-4 text-sm",
+  small: "h-8 px-3 text-note",
+  medium: "h-9 px-4 text-body",
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -35,7 +35,7 @@ export function Button({
     <button
       type={type}
       className={
-        `inline-flex shrink-0 items-center justify-center gap-2 font-mono tracking-wide ` +
+        `inline-flex shrink-0 items-center justify-center gap-2 font-text font-medium ` +
         `whitespace-nowrap transition-[opacity,background-color,border-color] ` +
         `focus-visible:outline-2 focus-visible:outline-offset-2 ` +
         `focus-visible:outline-[var(--text-default)] ` +

@@ -43,10 +43,7 @@ function HourHistogram({ hours }: { hours: number[] }) {
           />
         ))}
       </div>
-      <div
-        aria-hidden="true"
-        className="flex justify-between font-mono text-[0.6rem] tracking-[0.14em] text-muted"
-      >
+      <div aria-hidden="true" className="flex justify-between font-mono text-legend text-muted">
         <span>00</span>
         <span>06</span>
         <span>12</span>
@@ -126,7 +123,7 @@ export function RhythmCard({ profile }: UnwrappedCardProps) {
       </Sub>
 
       {hours.isEmpty ? (
-        <p className="border border-dashed border-subtle px-4 py-5 font-mono text-xs leading-6 text-muted">
+        <p className="border border-dashed border-subtle px-4 py-5 font-mono text-note leading-6 text-muted">
           {hoursUnavailable
             ? "The hourly read did not come back, so there are no bars to draw. The months above are unaffected."
             : "No hour rows for this window, so there are no bars to draw and no peak hour to name."}

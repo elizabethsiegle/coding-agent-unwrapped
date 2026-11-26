@@ -162,7 +162,9 @@ describe("the share composer", () => {
     const display = view.querySelector('[data-share-token="display"]')
     const ink = view.querySelector('[data-share-token="ink"]')
     const muted = view.querySelector('[data-share-token="muted"]')
-    expect(display?.className).toContain("font-headline")
+    // The display face is now the condensed signage face. The invariant is unchanged: the
+    // export reads the face off this element, so it has to be an element that really uses it.
+    expect(display?.className).toContain("font-sign")
     expect(display?.className).not.toContain("font-mono")
     expect(ink?.className).toContain("font-mono")
     expect(muted?.className).toContain("font-mono")

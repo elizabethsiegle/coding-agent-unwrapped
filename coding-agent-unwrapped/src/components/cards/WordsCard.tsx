@@ -27,7 +27,7 @@ export function WordsCard({ profile }: UnwrappedCardProps) {
         would rather hold an empty frame than a number it cannot show you the source of.
       </Sub>
 
-      <p className="border border-dashed border-subtle px-4 py-6 font-mono text-xs leading-6 text-muted">
+      <p className="border border-dashed border-subtle px-4 py-6 font-mono text-note leading-6 text-muted">
         Reserved for {profile.handle}&apos;s most-typed words and one quoted prompt, once transcript
         text has a source this page is allowed to read. Quoted prompts stay on the deck and out of
         any export.

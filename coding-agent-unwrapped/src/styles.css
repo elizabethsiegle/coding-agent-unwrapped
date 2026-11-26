@@ -8,26 +8,36 @@
  * from. None of that is decoration. The marks are how the deck grades its own claims, so the
  * palette below is a set of route grades, not a set of brand colours.
  *
- * Ported from the monorepo's token system, narrowed to what the twelve cards use. The
- * proprietary faces do not travel, so the display face here is Archivo, heavy and tight, which
- * is the closest honest match for a stamped sign.
+ * The reference is a piste map and the signage around it, and the link is not decorative:
+ * Entire's own unit of work is a Trail. A trail map is a condensed wordmark over contour
+ * lines, grade badges, and a legend of very small, very tight data. That is where the two
+ * things this file insists on come from.
+ *
+ * One: the palette is cold. Snow with a blue cast, night-ski navy, and the three grade colours
+ * a real map is printed in. Blaze orange is spent once per card, on the single figure that
+ * matters, and nowhere else. A page where everything is the accent has no accent.
+ *
+ * Two: width does the work that size used to. Barlow Condensed signs things, Barlow says them,
+ * and IBM Plex Mono is reserved for data: counts, dates, codes. It is not a label face here.
+ * The scale has real jumps in it because the deck previously ran nine sizes between 8.8px and
+ * 14px, which is not a scale, it is a drift.
  */
 
 @layer base {
-  /* Light: warm paper rather than a blue-grey, so printed-sign black reads as ink. */
+  /* Light: snow, which is blue-white and never cream. Printed-sign ink sits on top of it. */
   :root {
     --neutral-0: #ffffff;
-    --neutral-50: #fbfaf8;
-    --neutral-100: #f4f2ee;
-    --neutral-150: #ecebe6;
-    --neutral-200: #e2e0d9;
-    --neutral-300: #c9c6bd;
-    --neutral-400: #a3a099;
-    --neutral-500: #6f6d67;
-    --neutral-600: #55534e;
-    --neutral-700: #3c3b37;
-    --neutral-800: #272622;
-    --neutral-900: #16150f;
+    --neutral-50: #f7fafc;
+    --neutral-100: #e9eef2;
+    --neutral-150: #dde5ea;
+    --neutral-200: #c7d3db;
+    --neutral-300: #9fb0bb;
+    --neutral-400: #748794;
+    --neutral-500: #4e606c;
+    --neutral-600: #3a4650;
+    --neutral-700: #27333c;
+    --neutral-800: #17242c;
+    --neutral-900: #0c1a22;
 
     --surface-base: var(--neutral-100);
     --surface-sunken: var(--neutral-150);
@@ -37,11 +47,11 @@
 
     --text-default: var(--neutral-900);
     --text-muted: var(--neutral-500);
-    --text-link: #1d4ed8;
+    --text-link: #0067b9;
 
-    --border-default: rgb(22 21 15 / 0.14);
-    --border-subtle: rgb(22 21 15 / 0.09);
-    --border-strong: rgb(22 21 15 / 0.32);
+    --border-default: rgb(12 26 34 / 0.16);
+    --border-subtle: rgb(12 26 34 / 0.1);
+    --border-strong: rgb(12 26 34 / 0.34);
 
     /*
      * The terminal pane keeps one dark surface in both themes, deliberately. A terminal is
@@ -63,31 +73,31 @@
   :root:not([data-theme="light"]) {
     @media (prefers-color-scheme: dark) {
       --neutral-0: #000000;
-      --neutral-50: #0d0e10;
-      --neutral-100: #141619;
-      --neutral-150: #e8e9ea;
-      --neutral-200: #d3d5d8;
-      --neutral-300: #a6a9ae;
-      --neutral-400: #777b82;
-      --neutral-500: #53565c;
-      --neutral-600: #3a3d42;
-      --neutral-700: #282b2f;
-      --neutral-800: #1a1c20;
-      --neutral-900: #111216;
+      --neutral-50: #06111a;
+      --neutral-100: #0a1821;
+      --neutral-150: #e4edf2;
+      --neutral-200: #c6d6e0;
+      --neutral-300: #93a8b6;
+      --neutral-400: #6a8292;
+      --neutral-500: #4a5f6d;
+      --neutral-600: #33454f;
+      --neutral-700: #22323b;
+      --neutral-800: #152630;
+      --neutral-900: #0c1a22;
 
       --surface-base: var(--neutral-900);
-      --surface-sunken: #0c0d10;
+      --surface-sunken: #071219;
       --surface-raised: var(--neutral-800);
       --surface-muted: var(--neutral-700);
       --surface-skeleton: rgb(255 255 255 / 0.07);
 
       --text-default: var(--neutral-150);
       --text-muted: var(--neutral-300);
-      --text-link: #93b4fd;
+      --text-link: #6cb6f0;
 
-      --border-default: rgb(232 233 234 / 0.14);
-      --border-subtle: rgb(232 233 234 / 0.09);
-      --border-strong: rgb(232 233 234 / 0.34);
+      --border-default: rgb(228 237 242 / 0.15);
+      --border-subtle: rgb(228 237 242 / 0.1);
+      --border-strong: rgb(228 237 242 / 0.34);
 
       color-scheme: dark;
     }
@@ -95,31 +105,31 @@
 
   :root[data-theme="dark"] {
     --neutral-0: #000000;
-    --neutral-50: #0d0e10;
-    --neutral-100: #141619;
-    --neutral-150: #e8e9ea;
-    --neutral-200: #d3d5d8;
-    --neutral-300: #a6a9ae;
-    --neutral-400: #777b82;
-    --neutral-500: #53565c;
-    --neutral-600: #3a3d42;
-    --neutral-700: #282b2f;
-    --neutral-800: #1a1c20;
-    --neutral-900: #111216;
+    --neutral-50: #06111a;
+    --neutral-100: #0a1821;
+    --neutral-150: #e4edf2;
+    --neutral-200: #c6d6e0;
+    --neutral-300: #93a8b6;
+    --neutral-400: #6a8292;
+    --neutral-500: #4a5f6d;
+    --neutral-600: #33454f;
+    --neutral-700: #22323b;
+    --neutral-800: #152630;
+    --neutral-900: #0c1a22;
 
     --surface-base: var(--neutral-900);
-    --surface-sunken: #0c0d10;
+    --surface-sunken: #071219;
     --surface-raised: var(--neutral-800);
     --surface-muted: var(--neutral-700);
     --surface-skeleton: rgb(255 255 255 / 0.07);
 
     --text-default: var(--neutral-150);
     --text-muted: var(--neutral-300);
-    --text-link: #93b4fd;
+    --text-link: #6cb6f0;
 
-    --border-default: rgb(232 233 234 / 0.14);
-    --border-subtle: rgb(232 233 234 / 0.09);
-    --border-strong: rgb(232 233 234 / 0.34);
+    --border-default: rgb(228 237 242 / 0.15);
+    --border-subtle: rgb(228 237 242 / 0.1);
+    --border-strong: rgb(228 237 242 / 0.34);
 
     color-scheme: dark;
   }
@@ -132,7 +142,7 @@
   body {
     background-color: var(--surface-base);
     color: var(--text-default);
-    font-family: var(--font-mono);
+    font-family: var(--font-text);
     -webkit-font-smoothing: antialiased;
   }
 
@@ -151,9 +161,45 @@
 }
 
 @theme {
-  --font-headline: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  /*
+   * Three roles, and the width between the first two is what carries the signage feel.
+   * Condensed signs things. Regular says them. Mono is data only: counts, dates, codes. Using
+   * mono for every small label is what made the old deck read as generated.
+   */
+  --font-sign: "Barlow Condensed", "Archivo Narrow", ui-sans-serif, system-ui, sans-serif;
+  --font-headline: "Barlow Condensed", ui-sans-serif, system-ui, sans-serif;
+  --font-text: "Barlow", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
   --breakpoint-xs: 480px;
+
+  /*
+   * Seven steps with real gaps. The deck used to run 0.55, 0.6, 0.65, 0.68, 0.7, 0.72, 0.75,
+   * 0.78 and 0.875rem, which is nine sizes inside five pixels: no reader can tell them apart,
+   * so none of them means anything. Each step below is at least a third bigger than the last.
+   */
+  --text-legend: 0.6875rem; /* 11px: legend keys, grade badges, mono data */
+  --text-legend--line-height: 1.45;
+  --text-note: 0.8125rem; /* 13px: proof lines, secondary prose */
+  --text-note--line-height: 1.55;
+  --text-body: 1rem; /* 16px: body copy */
+  --text-body--line-height: 1.6;
+  --text-lede: 1.5rem; /* 24px: card sub-headlines */
+  --text-lede--line-height: 1.2;
+  --text-sign: 2.375rem; /* 38px: card headlines */
+  --text-sign--line-height: 1;
+  --text-peak: 3.75rem; /* 60px: the figure a card is about */
+  --text-peak--line-height: 0.88;
+  --text-summit: 6rem; /* 96px: the wordmark, once */
+  --text-summit--line-height: 0.84;
+
+  /*
+   * The map's three grades, in the colours a piste map is actually printed in, plus the blaze
+   * a marker pole is tipped with. None of these is a framework swatch.
+   */
+  --color-pine: #0b6e4f;
+  --color-piste: #0067b9;
+  --color-blaze: #f3541c;
+  --color-slate-mark: #3a4650;
 
   /* bg-* */
   --background-color-base: var(--surface-base);
@@ -214,87 +260,95 @@
 }
 
 /*
- * Agent colours. Each class sets --agent, which the agents card paints its bars with, so a
- * new agent is one rule here rather than a change to the chart.
+ * Agent colours.
+ *
+ * These were twelve hues straight off a framework scale: orange, indigo, blue, emerald, teal,
+ * sky, violet, rose, amber, fuchsia, lime, cyan. A rainbow is what you get when nobody decided,
+ * and on a chart it tells a reader that the colours carry no meaning beyond "not the last one".
+ *
+ * A map is printed in a few inks. This is that set, cold-dominant, ordered so the agents most
+ * people actually run come out blue and green and the chart stays quiet. Blaze is deliberately
+ * not near the front: it is the deck's accent and is spent on the year, not on a bar.
  */
 @layer components {
   .agent-claude {
-    --agent: var(--color-orange-600);
+    --agent: #0067b9; /* piste blue */
   }
   .agent-codex {
-    --agent: var(--color-indigo-600);
+    --agent: #0b6e4f; /* pine */
   }
   .agent-gemini {
-    --agent: var(--color-blue-600);
+    --agent: #3d7c8f; /* glacier */
   }
   .agent-amp {
-    --agent: var(--color-emerald-600);
+    --agent: #7a6a55; /* rock */
   }
   .agent-opencode {
-    --agent: var(--color-teal-600);
+    --agent: #1b4f72; /* lake */
   }
   .agent-copilot {
-    --agent: var(--color-sky-600);
+    --agent: #5c7a8c; /* scree */
   }
   .agent-cursor {
-    --agent: var(--color-violet-600);
+    --agent: #45506b; /* dusk */
   }
   .agent-pi {
-    --agent: var(--color-rose-600);
+    --agent: #6b3f5b; /* alpenglow */
   }
   .agent-droid {
-    --agent: var(--color-amber-600);
+    --agent: #b8860b; /* marker brass */
   }
   .agent-kiro {
-    --agent: var(--color-fuchsia-600);
+    --agent: #2e6f6b; /* tarn */
   }
   .agent-goose {
-    --agent: var(--color-lime-600);
+    --agent: #8a6e3f; /* timber */
   }
   .agent-antigravity {
-    --agent: var(--color-cyan-600);
+    --agent: #4a6fa5; /* ridge */
   }
   .agent-unknown {
     --agent: var(--neutral-400);
   }
 
+  /* Lifted for a dark surface: the same inks, mixed toward snow so they hold against night. */
   :root:not([data-theme="light"]) {
     @media (prefers-color-scheme: dark) {
       .agent-claude {
-        --agent: var(--color-orange-400);
+        --agent: #4a9ddb;
       }
       .agent-codex {
-        --agent: var(--color-indigo-400);
+        --agent: #3f9e78;
       }
       .agent-gemini {
-        --agent: var(--color-blue-400);
+        --agent: #6fa8b8;
       }
       .agent-amp {
-        --agent: var(--color-emerald-400);
+        --agent: #a89476;
       }
       .agent-opencode {
-        --agent: var(--color-teal-400);
+        --agent: #5486ad;
       }
       .agent-copilot {
-        --agent: var(--color-sky-400);
+        --agent: #8aa5b5;
       }
       .agent-cursor {
-        --agent: var(--color-violet-400);
+        --agent: #7b86a8;
       }
       .agent-pi {
-        --agent: var(--color-rose-400);
+        --agent: #a3718d;
       }
       .agent-droid {
-        --agent: var(--color-amber-400);
+        --agent: #d9a441;
       }
       .agent-kiro {
-        --agent: var(--color-fuchsia-400);
+        --agent: #5aa39d;
       }
       .agent-goose {
-        --agent: var(--color-lime-400);
+        --agent: #bfa06b;
       }
       .agent-antigravity {
-        --agent: var(--color-cyan-400);
+        --agent: #7f9ed1;
       }
       .agent-unknown {
         --agent: var(--neutral-400);
@@ -355,4 +409,59 @@
   .trail-mark-turn {
     animation: trail-mark-fade 2.4s ease-in-out infinite;
   }
+}
+
+/*
+ * Contour lines.
+ *
+ * The one piece of texture in the deck, and it is drawn rather than generated: the control
+ * points below were nudged by hand so the intervals between lines are uneven and no curve is a
+ * copy of its neighbour, the way a real survey looks. A perfectly even set of parallel curves
+ * reads as a filter applied to the page; an uneven one reads as a map of somewhere.
+ *
+ * Printed at 5% so it is felt rather than seen. It sits under the cover and the share preview
+ * only, never under body copy, where it would cost legibility for nothing.
+ */
+@utility contours {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='340' viewBox='0 0 520 340' fill='none' stroke='%230C1A22' stroke-width='1.1'%3E%3Cpath d='M-20 262c74-9 118-44 186-52 73-9 108 23 175 14 54-7 92-38 199-30'/%3E%3Cpath d='M-20 228c66-14 113-39 178-44 80-6 118 26 183 15 48-8 81-33 179-27'/%3E%3Cpath d='M-20 196c58-19 110-33 170-36 86-4 128 28 191 16 42-8 70-29 159-24'/%3E%3Cpath d='M-20 167c52-22 104-29 163-31 92-2 136 30 196 17 36-8 60-26 141-21'/%3E%3Cpath d='M4 141c46-24 96-25 152-26 97 0 144 31 199 18 31-7 51-23 125-18'/%3E%3Cpath d='M38 118c40-23 86-21 138-22 101 2 150 31 200 19 26-6 43-20 108-16'/%3E%3Cpath d='M74 98c34-21 74-17 122-18 104 3 154 29 198 19 21-5 36-17 92-14'/%3E%3Cpath d='M116 81c27-18 62-13 104-14 106 4 157 26 194 18 17-4 29-15 76-12'/%3E%3Cpath d='M164 67c20-15 50-10 86-11 107 4 157 23 188 16 13-3 23-12 60-10'/%3E%3C/svg%3E");
+  background-size: 520px 340px;
+  background-repeat: repeat;
+  opacity: 0.05;
+}
+
+:root[data-theme="dark"] .contours,
+:root:not([data-theme="light"]) .contours {
+  filter: invert(1);
+  opacity: 0.07;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .contours {
+    filter: invert(1);
+    opacity: 0.07;
+  }
+}
+
+/*
+ * The stamp.
+ *
+ * Every card in this deck is squared off to the pixel, which is what a sign is, and it is also
+ * what makes a page feel machine-set. One element is allowed to be off the grid: the date
+ * stamp on the card people actually send, rotated a few degrees the way a hand-held stamp
+ * lands. The angle is deliberately not a round number.
+ */
+@utility stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.6rem 0.26rem;
+  border: 1.5px solid var(--color-blaze);
+  color: var(--color-blaze);
+  font-family: var(--font-sign);
+  font-weight: 600;
+  font-size: var(--text-legend);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transform: rotate(-6.5deg);
+  opacity: 0.9;
 }

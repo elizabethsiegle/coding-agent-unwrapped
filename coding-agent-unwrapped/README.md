@@ -207,7 +207,7 @@ src/components/shareFields.ts      the export boundary: what may reach an image 
 src/components/       the landing page, the deck, the ten cards, the share composer
 src/data/             derivations, ported from the monorepo with their tests
 src/data/apiTypes.ts  the slice of the API this deck reads, written from live responses
-src/styles.css        design tokens: ski-resort trail signage, light and dark
+src/styles.css        design tokens: the piste-map layer, light and dark
 ```
 
 Upstream lives in the Entire monorepo on `lizzie/coding-agent-unwrapped`.

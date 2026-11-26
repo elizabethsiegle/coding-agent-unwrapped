@@ -78,12 +78,7 @@ const TAKING_A_WHILE_MS = 12000
 
 /** The mark, turning between its two grades. Decorative: the text beside it is the status. */
 function WaitingMark() {
-  return (
-    <span
-      aria-hidden="true"
-      className="trail-mark-turn size-2.5 shrink-0 bg-orange-600 dark:bg-orange-400"
-    />
-  )
+  return <span aria-hidden="true" className="trail-mark-turn size-2.5 shrink-0 bg-blaze" />
 }
 
 /**
@@ -110,7 +105,7 @@ export function WaitingNote() {
     <div
       role="status"
       data-testid="unwrapped-waiting"
-      className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[0.68rem] text-muted"
+      className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-note text-muted"
     >
       <WaitingMark />
       <span>{waited === 0 ? "Loading your year" : "Beep, boop, still computing\u2026"}</span>
@@ -143,10 +138,10 @@ export function UnwrappedDeckSkeleton() {
             <li key={card.id} className="h-1 flex-1 rounded-full bg-muted/30" />
           ))}
         </ol>
-        <span className="font-mono text-sm text-muted" aria-hidden="true">
+        <span className="font-mono text-body text-muted" aria-hidden="true">
           Share
         </span>
-        <span className="font-mono text-sm text-muted tabular-nums" aria-hidden="true">
+        <span className="font-mono text-body text-muted tabular-nums" aria-hidden="true">
           -- / --
         </span>
       </div>
@@ -167,10 +162,10 @@ export function UnwrappedDeckSkeleton() {
       </div>
 
       <div className="flex justify-between">
-        <button type="button" disabled className="px-3 py-1.5 text-sm text-default opacity-40">
+        <button type="button" disabled className="px-3 py-1.5 text-body text-default opacity-40">
           Previous card
         </button>
-        <button type="button" disabled className="px-3 py-1.5 text-sm text-default opacity-40">
+        <button type="button" disabled className="px-3 py-1.5 text-body text-default opacity-40">
           Next card
         </button>
       </div>
@@ -287,14 +282,14 @@ export function UnwrappedDeck({ profile }: { profile: UnwrappedProfile }) {
         <button
           type="button"
           onClick={() => goTo(SHARE_INDEX)}
-          className="font-mono text-sm text-muted underline-offset-4 hover:text-default hover:underline"
+          className="font-mono text-body text-muted underline-offset-4 hover:text-default hover:underline"
         >
           Share
         </button>
         <span
           data-testid="unwrapped-counter"
           aria-live="polite"
-          className="font-mono text-sm text-muted tabular-nums"
+          className="font-mono text-body text-muted tabular-nums"
         >
           {pad2(active + 1)} / {pad2(TOTAL)}
         </span>
@@ -319,7 +314,7 @@ export function UnwrappedDeck({ profile }: { profile: UnwrappedProfile }) {
           type="button"
           onClick={() => goTo(active - 1)}
           disabled={active === 0}
-          className="px-3 py-1.5 text-sm text-default disabled:opacity-40"
+          className="px-3 py-1.5 text-body text-default disabled:opacity-40"
         >
           Previous card
         </button>
@@ -327,7 +322,7 @@ export function UnwrappedDeck({ profile }: { profile: UnwrappedProfile }) {
           type="button"
           onClick={() => goTo(active + 1)}
           disabled={active === TOTAL - 1}
-          className="px-3 py-1.5 text-sm text-default disabled:opacity-40"
+          className="px-3 py-1.5 text-body text-default disabled:opacity-40"
         >
           Next card
         </button>

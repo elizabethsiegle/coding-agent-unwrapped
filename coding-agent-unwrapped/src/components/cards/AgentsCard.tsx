@@ -112,17 +112,14 @@ function MonthlyChart({ months, ids }: { months: AgentMonth[]; ids: string[] }) 
           </div>
         ))}
       </div>
-      <div
-        aria-hidden="true"
-        className="flex gap-2 font-mono text-[0.6rem] tracking-[0.14em] text-muted"
-      >
+      <div aria-hidden="true" className="flex gap-2 font-mono text-legend text-muted">
         {months.map((month) => (
           <span key={month.month} className="flex-1 text-center">
             {month.label}
           </span>
         ))}
       </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[0.65rem] text-muted">
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-legend text-muted">
         {ids.map((id) => (
           <li key={id} className="flex items-center gap-1.5">
             <span

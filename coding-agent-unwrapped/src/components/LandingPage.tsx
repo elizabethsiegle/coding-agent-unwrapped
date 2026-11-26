@@ -1,5 +1,5 @@
 import { TokenConsole } from "@/components/TokenConsole"
-import { UNWRAPPED_LABEL } from "@/data/unwrappedYear"
+import { UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 
 /**
  * The front door, as a trailhead board: the routes up, graded.
@@ -29,16 +29,31 @@ export function LandingPage({
     // The gaps are what place it; nothing here is pinned to the top of the viewport.
     <main className="mx-auto max-h-dvh w-full max-w-3xl overflow-y-auto px-5 py-10 sm:px-8">
       <div className="flex flex-col gap-10">
-        <header className="flex flex-col gap-5">
-          <p className="font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase">
-            {UNWRAPPED_LABEL}
-          </p>
-          <h1 className="font-headline text-5xl leading-[0.92] tracking-tight text-default sm:text-7xl">
-            Coding agent
-            <br />
-            <span className="text-orange-600 dark:text-orange-400">Unwrapped</span>
-          </h1>
-          <p className="max-w-prose font-mono text-sm leading-6 text-muted">
+        {/*
+          The trailhead board. Contours behind the wordmark, the year in blaze beside it, and
+          the same two-size discipline the cover uses: the title is very large and everything
+          under it is very small, with nothing in the middle.
+
+          The title used to set one of its own words in orange. That is the commonest
+          typographic tell there is and it says nothing about the content, so the colour moved
+          to the year, which genuinely is a different kind of thing from the title.
+        */}
+        <header className="relative isolate flex flex-col gap-4">
+          <span
+            aria-hidden
+            className="contours pointer-events-none absolute -inset-x-6 -top-8 bottom-10 -z-10"
+          />
+          <div className="flex flex-wrap items-baseline gap-x-4">
+            <h1 className="font-sign text-peak leading-[0.84] font-bold tracking-[-0.025em] text-default uppercase sm:text-summit">
+              Coding agent
+              <br />
+              Unwrapped
+            </h1>
+            <span className="font-sign text-sign leading-none font-semibold text-blaze tabular-nums sm:text-peak">
+              {UNWRAPPED_YEAR}
+            </span>
+          </div>
+          <p className="max-w-[52ch] font-text text-body text-muted">
             A year of agent work, read back one card at a time. Your own year, from your own
             account.
           </p>
@@ -58,7 +73,7 @@ export function LandingPage({
                   browser has to follow top-level for the session cookie to come back. */}
               <a
                 href="/auth/login"
-                className="inline-flex w-full items-center justify-center bg-[var(--text-default)] px-6 py-4 font-mono text-sm tracking-wide text-[var(--surface-raised)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-default)] sm:w-auto sm:self-start"
+                className="inline-flex w-full items-center justify-center bg-[var(--text-default)] px-6 py-4 font-text text-body font-medium text-[var(--surface-raised)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text-default)] sm:w-auto sm:self-start"
               >
                 Sign in with Entire
               </a>
@@ -82,7 +97,7 @@ export function LandingPage({
 
         {signInProblem ? <SignInProblem detail={signInProblem} /> : null}
 
-        <p className="border-t border-subtle pt-5 font-mono text-[0.7rem] leading-5 text-muted">
+        <p className="border-t border-subtle pt-5 font-text text-note text-muted">
           Aggregate counts only. You see your own year and nobody else&rsquo;s.
         </p>
       </div>
@@ -113,23 +128,15 @@ function Route({
         <span
           aria-hidden
           className={`size-2.5 ${
-            mark === "circle"
-              ? "rounded-full bg-green-700 dark:bg-green-500"
-              : "rounded-[1px] bg-blue-700 dark:bg-blue-400"
+            mark === "circle" ? "rounded-full bg-pine" : "rounded-[1px] bg-piste"
           }`}
         />
-        <h2 className="font-mono text-[0.7rem] tracking-[0.18em] text-default uppercase">
-          {title}
-        </h2>
-        <span className="font-mono text-[0.65rem] tracking-[0.14em] text-muted uppercase">
-          {grade}
-        </span>
+        <h2 className="font-text text-note text-default">{title}</h2>
+        <span className="font-text text-legend text-muted">{grade}</span>
       </div>
-      {lead ? (
-        <p className="max-w-prose font-mono text-[0.72rem] leading-5 text-muted">{lead}</p>
-      ) : null}
+      {lead ? <p className="max-w-[58ch] font-text text-note text-muted">{lead}</p> : null}
       {children}
-      <p className="max-w-prose font-mono text-[0.72rem] leading-5 text-muted">{note}</p>
+      <p className="max-w-[58ch] font-text text-note text-muted">{note}</p>
     </section>
   )
 }
@@ -141,8 +148,8 @@ function Route({
  */
 function SignInProblem({ detail }: { detail: string }) {
   return (
-    <div className="max-w-prose border border-dashed border-subtle px-4 py-3 font-mono text-[0.7rem] leading-6 text-muted">
-      <p className="tracking-[0.14em] uppercase">Sign in with Entire is not on offer</p>
+    <div className="max-w-[58ch] border border-dashed border-subtle px-4 py-3 font-text text-note text-muted">
+      <p className="font-medium text-default">Sign in with Entire is not on offer</p>
       <p className="pt-2">
         The login server answered: &ldquo;{detail}&rdquo; Until a client is registered for this
         origin, the terminal above is the way in.
@@ -168,7 +175,7 @@ function SignInError({ error }: { error: string }) {
   return (
     <p
       role="alert"
-      className="max-w-prose border-l-2 border-orange-600 py-1 pl-4 font-mono text-sm leading-6 text-default dark:border-orange-400"
+      className="max-w-[58ch] border-l-2 border-[var(--color-blaze)] py-1 pl-4 font-text text-body text-default"
     >
       {MESSAGES[error] ?? "That sign-in did not complete."}
     </p>

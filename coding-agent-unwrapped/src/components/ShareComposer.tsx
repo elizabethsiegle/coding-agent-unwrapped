@@ -596,15 +596,31 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
       <div
         ref={surfaceRef}
         data-testid="share-preview"
-        className="flex aspect-square w-full max-w-[18rem] shrink-0 flex-col gap-2 overflow-hidden border border-subtle bg-raised p-4"
+        className="relative isolate flex aspect-square w-full max-w-[18rem] shrink-0 flex-col gap-2 overflow-hidden border border-default bg-raised p-4"
       >
-        <div className="flex items-baseline justify-between gap-4 border-b border-subtle pb-2 font-mono text-[0.6rem] tracking-[0.22em] text-muted uppercase">
+        <span aria-hidden className="contours pointer-events-none absolute inset-0 -z-10" />
+
+        <div className="flex items-baseline justify-between gap-4 border-b border-subtle pb-2 font-text text-legend text-muted">
           <span>{UNWRAPPED_LABEL}</span>
           <span>entire.com</span>
         </div>
 
+        {/*
+          The one thing on this deck that is not square to the grid.
+
+          Everything else is set to the pixel, which is what a sign is and also what makes a
+          page feel machine-made. A hand-held date stamp does not land straight, so this one
+          does not either, and it sits on the card that people actually send.
+
+          Decorative: the window it stamps is printed in full at the foot of the card, so a
+          reader loses nothing if this is not announced.
+        */}
+        <span aria-hidden className="stamp pointer-events-none absolute right-3 bottom-14 z-10">
+          {UNWRAPPED_YEAR}
+        </span>
+
         {profile.isEmpty ? (
-          <p className="font-mono text-xs leading-6 text-muted">
+          <p className="font-mono text-note leading-6 text-muted">
             No tracked activity in this window yet, so there is no card to compose. The window below
             is what the deck can say.
           </p>
@@ -612,21 +628,19 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
           <>
             <p
               data-share-token="display"
-              className="font-headline text-2xl leading-[0.95] tracking-tight text-emerald-700 uppercase dark:text-emerald-400"
+              className="font-sign text-lede leading-[0.95] font-semibold tracking-tight text-pine uppercase"
             >
               {card.persona?.value ?? "Coding Agent Unwrapped"}
             </p>
             {card.basis ? (
-              <p className="font-mono text-[0.65rem] leading-5 text-muted">{card.basis.value}</p>
+              <p className="font-mono text-legend leading-5 text-muted">{card.basis.value}</p>
             ) : null}
 
             <dl className="grid grid-cols-2 gap-px border border-subtle bg-sunken">
               {card.cells.map((cell) => (
                 <div key={cell.label} className="flex flex-col gap-0.5 bg-raised px-3 py-2">
-                  <dt className="font-mono text-[0.55rem] tracking-[0.14em] text-muted uppercase">
-                    {cell.label}
-                  </dt>
-                  <dd className="font-headline text-xl leading-none text-default tabular-nums">
+                  <dt className="font-text text-legend text-muted">{cell.label}</dt>
+                  <dd className="font-headline text-lede leading-none text-default tabular-nums">
                     {cell.value}
                   </dd>
                 </div>
@@ -636,10 +650,13 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
         )}
 
         <div className="mt-auto flex items-baseline justify-between gap-4 border-t border-subtle pt-2">
-          <p data-share-token="ink" className="font-mono text-xs text-default">
+          <p data-share-token="ink" className="font-mono text-note text-default">
             {card.handle?.value ?? ""}
           </p>
-          <p data-share-token="muted" className="font-mono text-[0.65rem] text-muted">
+          <p
+            data-share-token="muted"
+            className="text-right font-mono text-legend whitespace-nowrap text-muted"
+          >
             {card.window?.value ?? ""}
           </p>
         </div>
@@ -659,7 +676,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
         <details className="group flex min-w-0 flex-1 flex-col gap-3" aria-labelledby={headingId}>
           <summary
             id={headingId}
-            className="cursor-pointer list-none font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase hover:text-default"
+            className="cursor-pointer list-none font-text text-legend text-muted hover:text-default"
           >
             What goes in the image
             <span aria-hidden className="pl-2 opacity-60 group-open:hidden">
@@ -672,7 +689,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
           <ul className="mt-3 divide-y divide-subtle border-y border-subtle">
             {SHARE_FIELDS.map((field) => (
               <li key={field.id} className="flex items-center justify-between gap-4 py-1.5">
-                <span className="font-mono text-xs text-default">{field.label}</span>
+                <span className="font-mono text-note text-default">{field.label}</span>
                 <Toggle
                   checked={enabled.has(field.id)}
                   onChange={(on) => toggle(field.id, on)}
@@ -682,7 +699,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
               </li>
             ))}
           </ul>
-          <p className="pt-3 font-mono text-[0.68rem] leading-5 text-muted">
+          <p className="pt-3 font-mono text-note leading-5 text-muted">
             The covered window rides along whatever you switch off.
           </p>
         </details>
@@ -693,7 +710,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
           <div
             role="group"
             aria-label="Image shape"
-            className="flex w-fit border border-subtle font-mono text-[0.68rem]"
+            className="flex w-fit border border-subtle font-mono text-note"
           >
             {(Object.keys(EXPORT_SIZES) as ExportSizeId[]).map((id) => (
               <button
@@ -701,7 +718,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
                 type="button"
                 aria-pressed={sizeId === id}
                 onClick={() => setSizeId(id)}
-                className={`px-3 py-1.5 tracking-[0.12em] uppercase ${
+                className={`px-3 py-1.5 ${
                   sizeId === id
                     ? "bg-[var(--text-default)] text-[var(--surface-raised)]"
                     : "text-muted hover:text-default"
@@ -744,11 +761,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
             >
               Download
             </Button>
-            <p
-              data-testid="share-note"
-              role="status"
-              className="font-mono text-[0.68rem] text-muted"
-            >
+            <p data-testid="share-note" role="status" className="font-text text-note text-muted">
               {note === "" ? defaultNote(able, EXPORT_SIZES[sizeId]) : note}
             </p>
           </div>

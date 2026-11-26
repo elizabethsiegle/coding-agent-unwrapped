@@ -46,14 +46,14 @@ export function SkillsCard({ profile }: UnwrappedCardProps) {
               key={skill.skill}
               className="flex items-center gap-3 border-b border-subtle py-2.5 font-mono"
             >
-              <span className="w-5 shrink-0 text-[0.7rem] text-muted tabular-nums">{i + 1}</span>
-              <span className="truncate text-sm text-default">{bareName(skill.skill)}</span>
+              <span className="w-5 shrink-0 text-note text-muted tabular-nums">{i + 1}</span>
+              <span className="truncate text-body text-default">{bareName(skill.skill)}</span>
               <span
                 aria-hidden="true"
                 className="ml-auto h-[3px] bg-blue-600/70 motion-safe:transition-[width] motion-safe:duration-500 dark:bg-blue-400/70"
                 style={{ width: `${Math.round((skill.count / (top?.count ?? 1)) * 28)}%` }}
               />
-              <span className="w-12 shrink-0 text-right text-sm text-default tabular-nums">
+              <span className="w-12 shrink-0 text-right text-body text-default tabular-nums">
                 {skill.count}
               </span>
             </li>

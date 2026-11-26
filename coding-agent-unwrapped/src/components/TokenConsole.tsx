@@ -107,14 +107,14 @@ export function TokenConsole({ compact }: { compact: boolean }) {
   return (
     <section
       aria-label="Sign in with a token from the Entire CLI"
-      className="border border-console bg-console font-mono text-[0.78rem] leading-6 text-console"
+      className="border border-console bg-console font-mono text-note leading-6 text-console"
     >
       <header className="flex items-center justify-between border-b border-console px-3 py-2">
-        <span className="tracking-[0.18em] text-console-dim uppercase">unwrapped @ entire</span>
+        <span className="text-console-dim">unwrapped @ entire</span>
         <button
           type="button"
           onClick={copyCommand}
-          className="text-[0.7rem] tracking-[0.12em] text-console-dim uppercase underline-offset-4 hover:text-console hover:underline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[var(--console-accent)]"
+          className="text-note text-console-dim underline-offset-4 hover:text-console hover:underline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[var(--console-accent)]"
         >
           {copied ? "copied" : "copy command"}
         </button>
@@ -168,7 +168,7 @@ export function TokenConsole({ compact }: { compact: boolean }) {
           <button
             type="submit"
             disabled={busy || !token.trim()}
-            className="shrink-0 border border-console px-2 py-0.5 text-[0.7rem] tracking-[0.12em] text-console-dim uppercase enabled:hover:border-[var(--console-accent)] enabled:hover:text-console disabled:opacity-40 focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[var(--console-accent)]"
+            className="shrink-0 border border-console px-2 py-0.5 text-note text-console-dim enabled:hover:border-[var(--console-accent)] enabled:hover:text-console disabled:opacity-40 focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[var(--console-accent)]"
           >
             {busy ? "checking" : "enter"}
           </button>
