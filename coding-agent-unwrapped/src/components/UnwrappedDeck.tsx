@@ -60,6 +60,64 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
+ * How long a read is allowed to take before the page stops saying "loading" and admits it.
+ *
+ * The year is fourteen reads: the whole window, one recap per month, and the hours. Most
+ * accounts come back inside a second or two and never see past the first line. An account with
+ * a big year, or a slow hop to the regional API, can sit here for a while, and a page that
+ * keeps saying "Loading" for fifteen seconds reads as a page that has died.
+ */
+const STILL_GOING_MS = 4000
+const TAKING_A_WHILE_MS = 12000
+
+/** The mark, turning between its two grades. Decorative: the text beside it is the status. */
+function WaitingMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="trail-mark-turn size-2.5 shrink-0 bg-orange-600 dark:bg-orange-400"
+    />
+  )
+}
+
+/**
+ * What the deck says while it waits.
+ *
+ * Three stages, because one message cannot be honest for the whole range. "Loading your year"
+ * is true immediately and a lie after ten seconds; "still computing" is reassuring at ten
+ * seconds and a worry at zero. The last stage names the actual work, so somebody watching a
+ * slow one can see it is fourteen reads rather than one that hung.
+ */
+export function WaitingNote() {
+  const [waited, setWaited] = useState(0)
+
+  useEffect(() => {
+    const first = setTimeout(() => setWaited(1), STILL_GOING_MS)
+    const second = setTimeout(() => setWaited(2), TAKING_A_WHILE_MS)
+    return () => {
+      clearTimeout(first)
+      clearTimeout(second)
+    }
+  }, [])
+
+  return (
+    <div
+      role="status"
+      data-testid="unwrapped-waiting"
+      className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[0.68rem] text-muted"
+    >
+      <WaitingMark />
+      <span>{waited === 0 ? "Loading your year" : "Beep, boop, still computing\u2026"}</span>
+      {waited === 2 ? (
+        <span className="text-muted/70">
+          Fourteen reads: the year, one per month, and the hours.
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+/**
  * The deck's own geometry while its reads are in flight.
  *
  * The fallback used to be a single line of text, so the page went from one sentence to a full
@@ -95,7 +153,7 @@ export function UnwrappedDeckSkeleton() {
             <div className="h-9 w-3/4 rounded bg-muted/25 sm:h-12" />
             <div className="h-4 w-1/2 rounded bg-muted/20" />
           </div>
-          <p className="font-mono text-[0.68rem] text-muted">Loading your year</p>
+          <WaitingNote />
         </div>
       </div>
 

@@ -26,7 +26,7 @@ export interface RecapAgent {
   agentId: string
   agentLabel: string
   /** Null when the agent appears in the window with no checkpoints of the caller's own. */
-  me: { checkpoints: number; skills?: RecapSkill[] } | null
+  me: { checkpoints: number; sessions?: number; skills?: RecapSkill[] } | null
 }
 
 /** GET /api/v1/me/recap */
@@ -67,9 +67,10 @@ export interface ActivityResponse {
 /**
  * One row of GET /api/v1/cache/user/sessions.
  *
- * Unreachable with a bearer token (see worker/index.ts), so in this deployment the publicity
- * card always renders unavailable. The type stays because the derivation is ported intact and
- * still carries its tests.
+ * This one is BFF-only: `/api/v1/cache/user/*` sits behind a session cookie, so the publicity
+ * card always rendered unavailable here. The type stays because the derivation is ported
+ * intact and still carries its tests. `/me/sessions` on the regional API is a different read
+ * and does answer a bearer token; `entire session list` in the command pane uses that.
  */
 export interface UserSessionRow {
   repo_full_name: string
@@ -98,9 +99,12 @@ export interface ProjectTrailItem {
   project: { reference: { forge: string; project: string } }
 }
 
-/** GET /api/v1/me/project-trails. Also bearer-unreachable; see the note above. */
+/** GET /api/v1/me/project-trails. Answers a bearer token on the regional API. */
 export interface ProjectTrailsResponse {
   items: ProjectTrailItem[]
-  /** Regions whose page could not be read. A non-empty list means `items` is incomplete. */
-  partial: string[]
+  /**
+   * Regions whose page could not be read. A non-empty list means `items` is incomplete.
+   * Optional because a response that read every region omits the key rather than sending [].
+   */
+  partial?: string[]
 }

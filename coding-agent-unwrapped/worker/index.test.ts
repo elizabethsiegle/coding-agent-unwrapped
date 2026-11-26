@@ -1,94 +1,171 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import worker, { normalizeHandle, type Env } from "./index"
+import { SESSION_COOKIE, type Session } from "./auth"
+import worker, { type Env } from "./index"
 
-const OWNER = "elizabethsiegle"
+const ISSUER = "https://login.example"
+const API = "https://aws-us-east-2.api.entire.io"
+const CLIENT_ID = "client-abc"
+const YEAR = "since=2026-01-01T00:00:00Z&until=2026-12-31T23:59:59Z"
 
-function env(overrides: Partial<Env> = {}): Env {
+const DISCOVERY = {
+  authorization_endpoint: `${ISSUER}/authorize`,
+  token_endpoint: `${ISSUER}/oauth/token`,
+  userinfo_endpoint: `${ISSUER}/userinfo`,
+}
+
+/** A KV stand-in. Real enough for sessions: get/put/delete with JSON. */
+function kv() {
+  const store = new Map<string, string>()
   return {
-    ENTIRE_TOKEN: "test-token",
-    UNWRAPPED_HANDLE: OWNER,
-    ASSETS: { fetch: async () => new Response("<!doctype html>", { status: 200 }) },
-    ...overrides,
+    store,
+    get: vi.fn(async (key: string, _type?: string) => {
+      const raw = store.get(key)
+      return raw === undefined ? null : JSON.parse(raw)
+    }),
+    put: vi.fn(async (key: string, value: string) => void store.set(key, value)),
+    delete: vi.fn(async (key: string) => void store.delete(key)),
   }
 }
 
-const YEAR = "since=2026-01-01T00:00:00Z&until=2026-12-31T23:59:59Z"
-
-function get(path: string): Request {
-  return new Request(`https://example.workers.dev${path}`)
-}
-
+let sessions: ReturnType<typeof kv>
 let upstream: ReturnType<typeof vi.fn>
 
+function env(overrides: Partial<Env> = {}): Env {
+  return {
+    SESSIONS: sessions as unknown as KVNamespace,
+    ENTIRE_ISSUER: ISSUER,
+    ENTIRE_CLIENT_ID: CLIENT_ID,
+    ASSETS: { fetch: async () => new Response("<!doctype html>", { status: 200 }) },
+    ...overrides,
+  } as Env
+}
+
+function signedIn(session: Partial<Session> = {}): { id: string; cookie: string } {
+  const id = "session-id-1"
+  const full: Session = {
+    accessToken: "visitor-token",
+    refreshToken: "visitor-refresh",
+    handle: "someone",
+    expiresAt: Date.now() + 3_600_000,
+    ...session,
+  }
+  sessions.store.set(`session:${id}`, JSON.stringify(full))
+  return { id, cookie: `${SESSION_COOKIE}=${id}` }
+}
+
+function get(path: string, cookie?: string): Request {
+  return new Request(`https://deck.example${path}`, {
+    headers: cookie ? { cookie } : undefined,
+  })
+}
+
 beforeEach(() => {
-  upstream = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+  sessions = kv()
+  upstream = vi.fn(async (input: RequestInfo | URL) => {
+    const href = String(input)
+    if (href.includes("openid-configuration")) {
+      return new Response(JSON.stringify(DISCOVERY), { status: 200 })
+    }
+    // The client preflight: a login server that knows the client answers with a redirect
+    // towards its own login page, which is what the Worker reads as "this client is real".
+    if (href.startsWith(`${ISSUER}/authorize`)) {
+      return new Response(null, { status: 302, headers: { location: `${ISSUER}/login` } })
+    }
+    if (href.includes("/userinfo")) {
+      return new Response(JSON.stringify({ preferred_username: "someone" }), { status: 200 })
+    }
+    if (href.includes("/oauth/token")) {
+      return new Response(
+        JSON.stringify({ access_token: "fresh", refresh_token: "r2", expires_in: 3600 }),
+        { status: 200 },
+      )
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 })
+  })
   vi.stubGlobal("fetch", upstream)
 })
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe("the handle gate", () => {
-  it("serves the owner's year", async () => {
-    const res = await worker.fetch(get(`/api/recap?handle=${OWNER}&${YEAR}`), env())
-    expect(res.status).toBe(200)
-    expect(upstream).toHaveBeenCalledOnce()
-  })
+/** Data reads only: the discovery, userinfo and token calls do not go to the regional API. */
+function entireCalls() {
+  return upstream.mock.calls.filter(([input]) => String(input).startsWith(API))
+}
 
-  it("accepts the owner's handle however it was typed", async () => {
-    for (const typed of ["ElizabethSiegle", "@elizabethsiegle", "%20elizabethsiegle%20"]) {
-      const res = await worker.fetch(get(`/api/recap?handle=${typed}&${YEAR}`), env())
-      expect(res.status, typed).toBe(200)
-    }
+describe("reads are gated on being signed in", () => {
+  it("serves the signed-in visitor's own year", async () => {
+    const { cookie } = signedIn()
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`, cookie), env())
+    expect(res.status).toBe(200)
+    expect(entireCalls()).toHaveLength(1)
   })
 
   /**
-   * The point of the whole gate. /me/recap reports on whoever holds the credential and takes no
-   * user parameter, so a request for another handle must never reach it: the response would be
-   * the owner's figures wearing a stranger's name.
+   * The whole point of the sign-in. /me/recap reports on whoever holds the credential, so a
+   * read made without one would either fail or, far worse, answer with somebody else's year.
    */
-  it("never spends the token on a handle that is not the owner's", async () => {
-    const res = await worker.fetch(get(`/api/recap?handle=someone-else&${YEAR}`), env())
-    expect(res.status).toBe(501)
-    expect(upstream).not.toHaveBeenCalled()
-  })
-
-  it("answers the same for every handle that is not the owner, existing or not", async () => {
-    const a = await worker.fetch(get(`/api/recap?handle=torvalds&${YEAR}`), env())
-    const b = await worker.fetch(get(`/api/recap?handle=zzzz-no-such-account&${YEAR}`), env())
-    expect(a.status).toBe(b.status)
-    expect(await a.json()).toEqual(await b.json())
-  })
-
-  it("refuses a read with no handle at all", async () => {
+  it("spends no credential at all when nobody is signed in", async () => {
     const res = await worker.fetch(get(`/api/recap?${YEAR}`), env())
-    expect(res.status).toBe(400)
-    expect(upstream).not.toHaveBeenCalled()
+    expect(res.status).toBe(401)
+    expect(await res.json()).toMatchObject({ error: "not_signed_in" })
+    expect(entireCalls()).toHaveLength(0)
   })
 
-  it("gates the activity read the same way", async () => {
-    const res = await worker.fetch(get("/api/activity?handle=someone-else&timezone=UTC"), env())
-    expect(res.status).toBe(501)
-    expect(upstream).not.toHaveBeenCalled()
+  it("sends the visitor's own token upstream, never a shared one", async () => {
+    const { cookie } = signedIn({ accessToken: "token-for-someone" })
+    await worker.fetch(get(`/api/recap?${YEAR}`, cookie), env())
+    const init = entireCalls()[0]![1] as RequestInit
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer token-for-someone")
   })
 
-  it("refuses everything when no owner is configured", async () => {
-    const res = await worker.fetch(
-      get(`/api/recap?handle=${OWNER}&${YEAR}`),
-      env({ UNWRAPPED_HANDLE: undefined }),
-    )
-    expect(res.status).toBe(501)
-    expect(upstream).not.toHaveBeenCalled()
+  it("never returns a visitor's token to the browser", async () => {
+    const { cookie } = signedIn({ accessToken: "token-for-someone" })
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`, cookie), env())
+    expect(await res.text()).not.toContain("token-for-someone")
+    expect(JSON.stringify([...res.headers])).not.toContain("token-for-someone")
+  })
+
+  /** One visitor's private figures must never be served to the next from a shared cache. */
+  it("marks a visitor's figures as uncacheable by anything shared", async () => {
+    const { cookie } = signedIn()
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`, cookie), env())
+    expect(res.headers.get("cache-control")).toBe("private, no-store")
+  })
+
+  it("asks the visitor to sign in again when the session cannot be refreshed", async () => {
+    const { cookie } = signedIn({ expiresAt: Date.now() - 1000, refreshToken: undefined })
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`, cookie), env())
+    expect(res.status).toBe(401)
+    expect(await res.json()).toMatchObject({ error: "session_expired" })
+    expect(entireCalls()).toHaveLength(0)
+  })
+
+  it("refreshes an aged-out access token and reads with the new one", async () => {
+    const { cookie, id } = signedIn({ expiresAt: Date.now() - 1000 })
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`, cookie), env())
+    expect(res.status).toBe(200)
+    const init = entireCalls()[0]![1] as RequestInit
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer fresh")
+    // The refreshed token is kept, so the next read does not refresh again.
+    expect(JSON.parse(sessions.store.get(`session:${id}`)!).accessToken).toBe("fresh")
+  })
+
+  it("ignores a session cookie that names nothing", async () => {
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`, `${SESSION_COOKIE}=made-up`), env())
+    expect(res.status).toBe(401)
+    expect(entireCalls()).toHaveLength(0)
   })
 })
 
 describe("the upstream allowlist", () => {
   it("rebuilds the query rather than forwarding what it was given", async () => {
+    const { cookie } = signedIn()
     await worker.fetch(
-      get(`/api/activity?handle=${OWNER}&timezone=UTC&limit=999999&evil=1&timeframe=bogus`),
+      get("/api/activity?timezone=UTC&limit=999999&evil=1&timeframe=bogus", cookie),
       env(),
     )
-    const url = String(upstream.mock.calls[0]![0])
+    const url = String(entireCalls()[0]![0])
     expect(url).toContain("limit=2000")
     expect(url).toContain("timeframe=last-6-months")
     expect(url).not.toContain("evil")
@@ -96,24 +173,19 @@ describe("the upstream allowlist", () => {
     expect(url).not.toContain("bogus")
   })
 
-  it("sends the credential upstream and never back to the caller", async () => {
-    const res = await worker.fetch(get(`/api/recap?handle=${OWNER}&${YEAR}`), env())
-    const sent = upstream.mock.calls[0]![1] as RequestInit
-    expect((sent.headers as Record<string, string>).authorization).toBe("Bearer test-token")
-    expect(JSON.stringify([...res.headers])).not.toMatch(/token|bearer/i)
-    expect(await res.text()).not.toContain("test-token")
-  })
-
   it("refuses a path that is not on the list", async () => {
-    const res = await worker.fetch(get("/api/v1/me/commits"), env())
+    const { cookie } = signedIn()
+    const res = await worker.fetch(get("/api/v1/me/commits", cookie), env())
     expect(res.status).toBe(404)
-    expect(upstream).not.toHaveBeenCalled()
+    expect(entireCalls()).toHaveLength(0)
   })
 
   it("refuses a method that is not GET", async () => {
+    const { cookie } = signedIn()
     const res = await worker.fetch(
-      new Request(`https://example.workers.dev/api/recap?handle=${OWNER}&${YEAR}`, {
+      new Request(`https://deck.example/api/recap?${YEAR}`, {
         method: "POST",
+        headers: { cookie },
       }),
       env(),
     )
@@ -121,41 +193,498 @@ describe("the upstream allowlist", () => {
   })
 
   it("refuses a malformed timestamp before anything is forwarded", async () => {
-    const res = await worker.fetch(get(`/api/recap?handle=${OWNER}&since=nope&until=nope`), env())
+    const { cookie } = signedIn()
+    const res = await worker.fetch(get("/api/recap?since=nope&until=nope", cookie), env())
     expect(res.status).toBe(400)
-    expect(upstream).not.toHaveBeenCalled()
-  })
-
-  it("names an expired token, which is the failure that needs a human", async () => {
-    upstream.mockResolvedValue(new Response("nope", { status: 401 }))
-    const res = await worker.fetch(get(`/api/recap?handle=${OWNER}&${YEAR}`), env())
-    expect(res.status).toBe(401)
-    expect(await res.text()).toMatch(/expired|revoked/i)
+    expect(entireCalls()).toHaveLength(0)
   })
 
   it("never passes an upstream error body through", async () => {
-    upstream.mockResolvedValue(new Response("internal detail about a cell", { status: 500 }))
-    const res = await worker.fetch(get(`/api/recap?handle=${OWNER}&${YEAR}`), env())
+    const { cookie } = signedIn()
+    upstream.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input).startsWith(API)
+        ? new Response("internal detail about a cell", { status: 500 })
+        : new Response(JSON.stringify(DISCOVERY), { status: 200 }),
+    )
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`, cookie), env())
     expect(await res.text()).not.toContain("internal detail")
+  })
+})
+
+describe("signing in", () => {
+  it("sends the visitor to the login server with PKCE", async () => {
+    const res = await worker.fetch(get("/auth/login"), env())
+    expect(res.status).toBe(302)
+    const to = new URL(res.headers.get("location")!)
+    expect(to.origin + to.pathname).toBe(`${ISSUER}/authorize`)
+    expect(to.searchParams.get("client_id")).toBe(CLIENT_ID)
+    expect(to.searchParams.get("response_type")).toBe("code")
+    expect(to.searchParams.get("code_challenge_method")).toBe("S256")
+    expect(to.searchParams.get("code_challenge")).toBeTruthy()
+    expect(to.searchParams.get("redirect_uri")).toBe("https://deck.example/auth/callback")
+    // The verifier is the secret half of PKCE and stays on the server.
+    expect(to.searchParams.get("code_verifier")).toBeNull()
+  })
+
+  it("asks only for what it reads", async () => {
+    const res = await worker.fetch(get("/auth/login"), env())
+    const scope = new URL(res.headers.get("location")!).searchParams.get("scope")!.split(" ")
+    expect(scope).toContain("openid")
+    expect(scope).toContain("offline_access")
+    // This deck reads two aggregate endpoints. It has no business holding either of these.
+    expect(scope).not.toContain("entire:repo-access")
+    expect(scope).not.toContain("entire:ops-access")
+  })
+
+  it("completes the exchange and leaves the browser only an opaque id", async () => {
+    const start = await worker.fetch(get("/auth/login"), env())
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!
+
+    const res = await worker.fetch(get(`/auth/callback?code=abc&state=${state}`), env())
+    expect(res.status).toBe(302)
+    const cookie = res.headers.get("set-cookie")!
+    expect(cookie).toContain("HttpOnly")
+    expect(cookie).toContain("Secure")
+    expect(cookie).toContain("SameSite=Lax")
+    expect(cookie).not.toContain("fresh")
+
+    const stored = [...sessions.store.entries()].find(([k]) => k.startsWith("session:"))!
+    expect(JSON.parse(stored[1])).toMatchObject({ accessToken: "fresh", handle: "someone" })
+  })
+
+  /**
+   * `state` is single use. A replayed callback must not mint a second session: without that,
+   * a crafted callback can sign somebody into an account that is not theirs.
+   */
+  it("refuses a replayed callback", async () => {
+    const start = await worker.fetch(get("/auth/login"), env())
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!
+    await worker.fetch(get(`/auth/callback?code=abc&state=${state}`), env())
+
+    const replay = await worker.fetch(get(`/auth/callback?code=abc&state=${state}`), env())
+    expect(replay.headers.get("location")).toContain("error=expired")
+    expect(replay.headers.get("set-cookie")).toBeNull()
+  })
+
+  it("refuses a callback with a state it never issued", async () => {
+    const res = await worker.fetch(get("/auth/callback?code=abc&state=invented"), env())
+    expect(res.headers.get("location")).toContain("error=expired")
+    expect(res.headers.get("set-cookie")).toBeNull()
+  })
+
+  it("sends the visitor home when they decline at the login server", async () => {
+    const res = await worker.fetch(get("/auth/callback?error=access_denied"), env())
+    expect(res.headers.get("location")).toContain("error=access_denied")
+  })
+
+  it("keeps a post-login redirect on this origin", async () => {
+    const start = await worker.fetch(get("/auth/login?next=https://evil.example/steal"), env())
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!
+    const res = await worker.fetch(get(`/auth/callback?code=abc&state=${state}`), env())
+    expect(res.headers.get("location")).toBe("https://deck.example/")
+  })
+
+  it("forgets the session on the way out", async () => {
+    const { cookie, id } = signedIn()
+    const res = await worker.fetch(get("/auth/logout", cookie), env())
+    expect(sessions.store.has(`session:${id}`)).toBe(false)
+    expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+  })
+})
+
+describe("before an OAuth client is registered", () => {
+  const unset = () => env({ ENTIRE_CLIENT_ID: "" })
+
+  it("says sign-in is unavailable rather than failing obscurely", async () => {
+    const res = await worker.fetch(get("/auth/login"), unset())
+    expect(res.status).toBe(503)
+    expect(await res.json()).toMatchObject({ error: "not_configured" })
+  })
+
+  it("tells the landing page that signing in is not an option yet", async () => {
+    const res = await worker.fetch(get("/api/me"), unset())
+    expect(await res.json()).toEqual({ handle: null, signInAvailable: false, mode: null })
+  })
+
+  it("still lets the page itself load", async () => {
+    const res = await worker.fetch(get("/"), unset())
+    expect(res.status).toBe(200)
+  })
+})
+
+describe("who is signed in", () => {
+  it("names the visitor when there is a session", async () => {
+    const { cookie } = signedIn({ handle: "ada" })
+    const res = await worker.fetch(get("/api/me", cookie), env())
+    expect(await res.json()).toMatchObject({
+      handle: "ada",
+      signInAvailable: true,
+      mode: "visitor",
+    })
+  })
+
+  it("names nobody when there is not", async () => {
+    const res = await worker.fetch(get("/api/me"), env())
+    expect(await res.json()).toEqual({ handle: null, signInAvailable: true, mode: null })
+  })
+
+  // The command pane's `entire auth status` prints both. They describe the visitor's own
+  // session; neither is any part of the credential, which never leaves this Worker.
+  it("says how the credential arrived and when it runs out", async () => {
+    const expiresAt = Date.now() + 1_800_000
+    const { cookie } = signedIn({ handle: "ada", source: "paste", expiresAt })
+    const res = await worker.fetch(get("/api/me", cookie), env())
+    expect(await res.json()).toMatchObject({ source: "paste", expiresAt })
+  })
+
+  it("calls a session with no recorded source an OAuth one, which is what it is", async () => {
+    const { cookie } = signedIn({ handle: "ada" })
+    const res = await worker.fetch(get("/api/me", cookie), env())
+    expect(await res.json()).toMatchObject({ source: "oauth" })
+  })
+
+  it("never puts the tokens themselves in the answer", async () => {
+    const { cookie } = signedIn({ handle: "ada", accessToken: "visitor-token" })
+    const body = await (await worker.fetch(get("/api/me", cookie), env())).text()
+    expect(body).not.toContain("visitor-token")
+    expect(body).not.toContain("visitor-refresh")
+  })
+
+  it("says nothing about a credential in owner mode, because nobody signed in", async () => {
+    const res = await worker.fetch(get("/api/me"), env({ ENTIRE_TOKEN: "owner-token" }))
+    const body = (await res.json()) as Record<string, unknown>
+    expect(body.mode).toBe("owner")
+    expect(body.source).toBeUndefined()
+    expect(body.expiresAt).toBeUndefined()
   })
 })
 
 describe("everything that is not the api", () => {
   it("hands the request to the built assets", async () => {
-    const res = await worker.fetch(get("/elizabethsiegle"), env())
-    expect(res.status).toBe(200)
+    const res = await worker.fetch(get("/"), env())
     expect(await res.text()).toContain("<!doctype html>")
-  })
-
-  it("reports who this deck is for", async () => {
-    const res = await worker.fetch(get("/api/owner"), env())
-    expect(await res.json()).toEqual({ handle: OWNER })
   })
 })
 
-describe("normalizeHandle", () => {
-  it("compares handles the way people type them", () => {
-    expect(normalizeHandle(" @Elizabeth ")).toBe("elizabeth")
-    expect(normalizeHandle(undefined)).toBe("")
+describe("the owner token, when nobody has signed in", () => {
+  const owned = { ENTIRE_TOKEN: "owner-token" }
+
+  it("reads with the owner's token so the deck works before any client is registered", async () => {
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`), env(owned))
+    expect(res.status).toBe(200)
+    expect(entireCalls()).toHaveLength(1)
+    expect(entireCalls()[0]![1].headers.authorization).toBe("Bearer owner-token")
+  })
+
+  it("never hands the owner's token to the browser", async () => {
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`), env(owned))
+    const body = await res.text()
+    expect(body).not.toContain("owner-token")
+    expect(res.headers.get("set-cookie")).toBeNull()
+  })
+
+  it("keeps a signed-in visitor on their own year rather than the owner's", async () => {
+    const { cookie } = signedIn({ accessToken: "visitor-token" })
+    await worker.fetch(get(`/api/recap?${YEAR}`, cookie), env(owned))
+    expect(entireCalls()[0]![1].headers.authorization).toBe("Bearer visitor-token")
+  })
+
+  it("names the owner from the login server, not from configuration", async () => {
+    const res = await worker.fetch(get("/api/me"), env(owned))
+    expect(await res.json()).toEqual({
+      handle: "someone",
+      signInAvailable: true,
+      mode: "owner",
+    })
+  })
+
+  it("resolves that name once and caches it, rather than per request", async () => {
+    await worker.fetch(get("/api/me"), env(owned))
+    await worker.fetch(get("/api/me"), env(owned))
+    const userinfo = upstream.mock.calls.filter(([input]) => String(input).includes("/userinfo"))
+    expect(userinfo).toHaveLength(1)
+  })
+
+  it("does not read back a previous owner's name after the token is swapped", async () => {
+    await worker.fetch(get("/api/me"), env(owned))
+    upstream.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input).includes("/userinfo")
+        ? new Response(JSON.stringify({ preferred_username: "grace" }), { status: 200 })
+        : new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    )
+    const res = await worker.fetch(get("/api/me"), env({ ENTIRE_TOKEN: "a-different-token" }))
+    expect(((await res.json()) as { handle: string }).handle).toBe("grace")
+  })
+
+  it("still offers sign-in, so a visitor is never stuck on somebody else's year", async () => {
+    const res = await worker.fetch(get("/api/me"), env(owned))
+    expect(((await res.json()) as { signInAvailable: boolean }).signInAvailable).toBe(true)
+  })
+
+  it("says it cannot read at all when there is neither a client nor a token", async () => {
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`), env({ ENTIRE_CLIENT_ID: undefined }))
+    expect(res.status).toBe(503)
+    expect(((await res.json()) as { error: string }).error).toBe("not_configured")
+  })
+})
+
+describe("the endpoints the regional API adds", () => {
+  it("reads sessions with the limit the spec actually allows", async () => {
+    const { cookie } = signedIn()
+    await worker.fetch(get("/api/sessions?limit=5000", cookie), env())
+    const url = String(entireCalls()[0]![0])
+    expect(url).toContain("/api/v1/me/sessions")
+    // The API declares maximum 1000 and answers 422 above it, so 5000 must never go out.
+    expect(url).toContain("limit=1000")
+    expect(url).not.toContain("5000")
+  })
+
+  it("reads trails, which the BFF would have refused this credential", async () => {
+    const { cookie } = signedIn()
+    await worker.fetch(get("/api/trails?per_page=9999", cookie), env())
+    const url = String(entireCalls()[0]![0])
+    expect(url).toContain("/api/v1/me/project-trails")
+    expect(url).toContain("per_page=100")
+  })
+
+  it("never forwards a timeframe the API does not declare", async () => {
+    const { cookie } = signedIn()
+    await worker.fetch(get("/api/activity?timezone=UTC&timeframe=last-12-months", cookie), env())
+    const url = String(entireCalls()[0]![0])
+    expect(url).toContain("timeframe=last-6-months")
+    expect(url).not.toContain("last-12-months")
+  })
+})
+
+/**
+ * The two reads that are not aggregates. A session row names its repository and carries the
+ * prompt that started it; a trail row carries its title. In owner mode the deck spends one
+ * person's token on behalf of everybody who opens the link, so these must not be served there.
+ */
+describe("the reads that are personal", () => {
+  const owned = { ENTIRE_TOKEN: "owner-token" }
+
+  it("will not read sessions with a token that is being shared with every visitor", async () => {
+    const res = await worker.fetch(get("/api/sessions"), env(owned))
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ error: "visitor_only" })
+    expect(entireCalls()).toHaveLength(0)
+  })
+
+  it("will not read trails in owner mode either", async () => {
+    const res = await worker.fetch(get("/api/trails"), env(owned))
+    expect(res.status).toBe(403)
+    expect(entireCalls()).toHaveLength(0)
+  })
+
+  it("still serves the aggregate reads in owner mode, which is what the cards draw on", async () => {
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`), env(owned))
+    expect(res.status).toBe(200)
+    expect(String(entireCalls()[0]![0])).toContain("/api/v1/me/recap")
+  })
+
+  it("serves both to a visitor reading their own rows", async () => {
+    const { cookie } = signedIn()
+    expect((await worker.fetch(get("/api/sessions", cookie), env(owned))).status).toBe(200)
+    expect((await worker.fetch(get("/api/trails", cookie), env(owned))).status).toBe(200)
+  })
+})
+
+describe("signing in by pasting a token from the CLI", () => {
+  /** A token the stubbed login server will vouch for. */
+  const TOKEN = "ent_" + "a".repeat(40)
+
+  function post(body: unknown, headers: Record<string, string> = {}): Request {
+    return new Request("https://deck.example/auth/token", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://deck.example", ...headers },
+      body: JSON.stringify(body),
+    })
+  }
+
+  it("takes a token the login server vouches for and starts a session", async () => {
+    const res = await worker.fetch(post({ token: TOKEN }), env())
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ handle: "someone" })
+
+    const cookie = res.headers.get("set-cookie") ?? ""
+    expect(cookie).toContain("HttpOnly")
+    expect(cookie).toContain("Secure")
+    expect(cookie).toContain("SameSite=Lax")
+  })
+
+  it("never puts the pasted token in the reply or the cookie", async () => {
+    const res = await worker.fetch(post({ token: TOKEN }), env())
+    expect(await res.text()).not.toContain(TOKEN)
+    expect(res.headers.get("set-cookie")).not.toContain(TOKEN)
+  })
+
+  it("keeps the token server side and spends it on that visitor's reads", async () => {
+    const res = await worker.fetch(post({ token: TOKEN }), env())
+    const id = /uw_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1]
+    expect(id).toBeTruthy()
+
+    const read = await worker.fetch(get(`/api/recap?${YEAR}`, `${SESSION_COOKIE}=${id}`), env())
+    expect(read.status).toBe(200)
+    expect(entireCalls()[0]![1].headers.authorization).toBe(`Bearer ${TOKEN}`)
+  })
+
+  it("refuses a token the login server will not answer for", async () => {
+    upstream.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input).includes("/userinfo")
+        ? new Response("no", { status: 401 })
+        : new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    )
+    const res = await worker.fetch(post({ token: TOKEN }), env())
+    expect(res.status).toBe(401)
+    expect(((await res.json()) as { error: string }).error).toBe("token_rejected")
+  })
+
+  it("refuses a paste that is plainly not a token, without asking Entire", async () => {
+    const res = await worker.fetch(post({ token: "$ entire auth token\nent_abc" }), env())
+    expect(res.status).toBe(400)
+    const userinfo = upstream.mock.calls.filter(([i]) => String(i).includes("/userinfo"))
+    expect(userinfo).toHaveLength(0)
+  })
+
+  it("refuses a short paste rather than forwarding a fragment", async () => {
+    const res = await worker.fetch(post({ token: "ent_123" }), env())
+    expect(res.status).toBe(400)
+  })
+
+  it("refuses a cross-origin post, so nobody can be logged into someone else's account", async () => {
+    const res = await worker.fetch(
+      post({ token: TOKEN }, { origin: "https://evil.example" }),
+      env(),
+    )
+    expect(res.status).toBe(403)
+    expect(res.headers.get("set-cookie")).toBeNull()
+  })
+
+  it("refuses a GET, which would put a credential in the URL", async () => {
+    const res = await worker.fetch(get("/auth/token"), env())
+    expect(res.status).toBe(405)
+  })
+
+  it("works with no OAuth client registered, because that is the whole point", async () => {
+    const res = await worker.fetch(post({ token: TOKEN }), env({ ENTIRE_CLIENT_ID: undefined }))
+    expect(res.status).toBe(200)
+  })
+
+  it("lets a pasted session read on a deck with no client and no owner token", async () => {
+    const bare = { ENTIRE_CLIENT_ID: undefined, ENTIRE_TOKEN: undefined }
+    const res = await worker.fetch(post({ token: TOKEN }), env(bare))
+    const id = /uw_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1]
+    const read = await worker.fetch(get(`/api/recap?${YEAR}`, `${SESSION_COOKIE}=${id}`), env(bare))
+    expect(read.status).toBe(200)
+  })
+
+  it("tells an expired paste to run the command again, not to sign in again", async () => {
+    sessions.store.set(
+      "session:stale",
+      JSON.stringify({
+        accessToken: TOKEN,
+        handle: "someone",
+        expiresAt: Date.now() - 1000,
+        source: "paste",
+      }),
+    )
+    const res = await worker.fetch(get(`/api/recap?${YEAR}`, `${SESSION_COOKIE}=stale`), env())
+    expect(res.status).toBe(401)
+    expect(((await res.json()) as { detail: string }).detail).toContain("Run the command again")
+  })
+
+  it("honours the expiry a JWT claims, rather than outliving the credential", async () => {
+    // A JWT whose exp is two minutes out: the session must not be kept for the full fortnight.
+    const exp = Math.floor(Date.now() / 1000) + 120
+    const jwt = `${btoa('{"alg":"none"}')}.${btoa(JSON.stringify({ exp }))}.sig`.replace(/=/g, "")
+    const res = await worker.fetch(post({ token: jwt }), env())
+    expect(res.status).toBe(200)
+    const stored = JSON.parse([...sessions.store.values()].at(-1)!) as { expiresAt: number }
+    expect(stored.expiresAt).toBeLessThan(Date.now() + 10 * 60_000)
+  })
+})
+
+describe("when the login server does not know this client", () => {
+  /** What the real server answers for an unregistered client id: 400, text/plain, one line. */
+  function unknownClient() {
+    upstream.mockImplementation(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      if (href.includes("openid-configuration")) {
+        return new Response(JSON.stringify(DISCOVERY), { status: 200 })
+      }
+      if (href.startsWith(`${ISSUER}/authorize`)) {
+        return new Response("unable to retrieve client by id", { status: 400 })
+      }
+      if (href.includes("/userinfo")) {
+        return new Response(JSON.stringify({ preferred_username: "someone" }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    })
+  }
+
+  it("does not offer a sign-in that would dead-end on the login server", async () => {
+    unknownClient()
+    const res = await worker.fetch(get("/api/me"), env())
+    expect(await res.json()).toMatchObject({ signInAvailable: false })
+  })
+
+  it("passes the login server's own reason back, because that is what shortens the fix", async () => {
+    unknownClient()
+    const res = await worker.fetch(get("/api/me"), env())
+    expect(((await res.json()) as { signInProblem: string }).signInProblem).toBe(
+      "unable to retrieve client by id",
+    )
+  })
+
+  it("sends a direct hit on /auth/login home with a reason, not off to a 400", async () => {
+    unknownClient()
+    const res = await worker.fetch(get("/auth/login"), env())
+    expect(res.status).toBe(302)
+    expect(res.headers.get("location")).toBe("https://deck.example/?error=client_unknown")
+  })
+
+  it("asks the login server once and remembers the answer", async () => {
+    unknownClient()
+    await worker.fetch(get("/api/me"), env())
+    await worker.fetch(get("/api/me"), env())
+    const probes = upstream.mock.calls.filter(([i]) => String(i).startsWith(`${ISSUER}/authorize`))
+    expect(probes).toHaveLength(1)
+  })
+
+  it("never follows the probe's redirect, so no sign-in is started by asking", async () => {
+    await worker.fetch(get("/api/me"), env())
+    const probe = upstream.mock.calls.find(([i]) => String(i).startsWith(`${ISSUER}/authorize`))
+    expect(probe![1].redirect).toBe("manual")
+  })
+
+  it("keeps offering sign-in when the probe itself fails, rather than hiding a working one", async () => {
+    upstream.mockImplementation(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      if (href.includes("openid-configuration")) {
+        return new Response(JSON.stringify(DISCOVERY), { status: 200 })
+      }
+      if (href.startsWith(`${ISSUER}/authorize`)) throw new Error("network is down")
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    })
+    const res = await worker.fetch(get("/api/me"), env())
+    expect(await res.json()).toMatchObject({ signInAvailable: true })
+  })
+
+  it("does not render the login server's page when it answers with one", async () => {
+    upstream.mockImplementation(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      if (href.includes("openid-configuration")) {
+        return new Response(JSON.stringify(DISCOVERY), { status: 200 })
+      }
+      if (href.startsWith(`${ISSUER}/authorize`)) {
+        return new Response("<html>" + "x".repeat(500) + "</html>", { status: 400 })
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    })
+    const res = await worker.fetch(get("/api/me"), env())
+    const { signInProblem } = (await res.json()) as { signInProblem: string }
+    expect(signInProblem).toBe("Refused with 400.")
+    expect(signInProblem).not.toContain("<html>")
   })
 })

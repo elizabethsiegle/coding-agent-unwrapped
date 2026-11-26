@@ -1,5 +1,13 @@
-# Local development only. Copy to .dev.vars and fill in:
-#   entire auth token
-# In production this is a Cloudflare secret instead:
-#   wrangler secret put ENTIRE_TOKEN
+# Local development only.
+#
+# The OAuth client registered with the Entire login server for this deck. Its redirect URI
+# allowlist must contain http://localhost:8787/auth/callback for local work, and the deployed
+# origin's /auth/callback for production.
+#
+# This is a public client (the issuer offers token_endpoint_auth_method "none"), so there is
+# no client secret to set anywhere.
+ENTIRE_CLIENT_ID=
+
+# A personal Entire token. Set it and the deck serves that one person's year to everyone.
+# Leave it empty to require sign-in instead. Get one with: entire auth token
 ENTIRE_TOKEN=

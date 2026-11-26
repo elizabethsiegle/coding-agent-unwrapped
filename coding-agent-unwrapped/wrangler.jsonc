@@ -8,14 +8,25 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    // Everything under /api/ is the upstream proxy; everything else is the built SPA.
-    "run_worker_first": ["/api/*"],
+    // /api/* is the upstream proxy and /auth/* is the sign-in flow; the rest is the built SPA.
+    "run_worker_first": ["/api/*", "/auth/*"],
   },
+  "kv_namespaces": [
+    {
+      // Sign-in sessions. Holds each visitor's Entire tokens server-side so the browser only
+      // ever carries an opaque session id.
+      "binding": "SESSIONS",
+      "id": "1d8a9dcb07a74246bdfdb5e85db6c86f",
+    },
+  ],
   "vars": {
-    // Whose year this deck can read. It must match the account ENTIRE_TOKEN belongs to:
-    // the token decides which figures come back, this only decides which handle is accepted
-    // and printed. Public by design, so it is a var rather than a secret.
-    "UNWRAPPED_HANDLE": "elizabethsiegle",
+    // The Entire login server this deck signs people in against. Its OIDC discovery document
+    // supplies the authorize and token endpoints, so only the issuer is configured here.
+    "ENTIRE_ISSUER": "https://us.auth.entire.io",
+    // The OAuth client registered with entire-core for this deck. A public client: the
+    // discovery document offers token_endpoint_auth_method "none", so there is no secret to
+    // keep. Its redirect URI allowlist must contain <this origin>/auth/callback.
+    "ENTIRE_CLIENT_ID": "",
   },
   "observability": {
     "enabled": true,

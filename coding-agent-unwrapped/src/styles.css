@@ -43,6 +43,19 @@
     --border-subtle: rgb(22 21 15 / 0.09);
     --border-strong: rgb(22 21 15 / 0.32);
 
+    /*
+     * The terminal pane keeps one dark surface in both themes, deliberately. A terminal is
+     * dark; against warm paper the contrast is what marks the pane as somewhere you type
+     * rather than somewhere you read. Defined once here, so neither theme block overrides it.
+     */
+    --console-base: #0e0e0c;
+    --console-raised: #1d1d18;
+    --console-text: #ece9e1;
+    --console-dim: #8b877c;
+    --console-accent: #ff6a2b;
+    --console-ok: #7fb069;
+    --console-edge: rgb(236 233 225 / 0.16);
+
     color-scheme: light;
   }
 
@@ -164,6 +177,40 @@
   --color-default: var(--text-default);
   --color-muted: var(--text-muted);
   --color-subtle: var(--border-subtle);
+
+  /* The terminal pane. */
+  --background-color-console: var(--console-base);
+  --background-color-console-raised: var(--console-raised);
+  --text-color-console: var(--console-text);
+  --text-color-console-dim: var(--console-dim);
+  --text-color-console-accent: var(--console-accent);
+  --text-color-console-ok: var(--console-ok);
+  --border-color-console: var(--console-edge);
+}
+
+/*
+ * The caret. A terminal that does not blink reads as a screenshot of a terminal, and the
+ * whole point of this pane is that it is the one place on the page that is waiting for you.
+ */
+@keyframes console-caret {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@utility caret-blink {
+  animation: console-caret 1.06s step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret-blink {
+    animation: none;
+  }
 }
 
 /*
@@ -260,5 +307,52 @@
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/*
+ * The waiting mark. Not a spinner: a trail marker turning between its two grades, square and
+ * diamond, which is the language every card is signed in. Stepped rather than smooth, so it
+ * reads as a sign being changed by hand rather than a thing whirring.
+ */
+@keyframes trail-mark {
+  0% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(45deg);
+  }
+  50% {
+    transform: rotate(90deg);
+  }
+  75% {
+    transform: rotate(135deg);
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+@keyframes trail-mark-fade {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@utility trail-mark-turn {
+  animation: trail-mark 1.8s steps(1, end) infinite;
+}
+
+/*
+ * Reduced motion still needs a sign of life, or a slow read looks like a frozen page. A fade
+ * carries that without anything moving across the screen.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .trail-mark-turn {
+    animation: trail-mark-fade 2.4s ease-in-out infinite;
   }
 }

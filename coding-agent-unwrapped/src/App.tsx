@@ -1,9 +1,11 @@
 import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
+import { CommandConsole } from "@/components/CommandConsole"
 import { LandingPage } from "@/components/LandingPage"
 import { SuspenseQueryBoundary } from "@/components/SuspenseQueryBoundary"
 import { UnwrappedDeck, UnwrappedDeckSkeleton } from "@/components/UnwrappedDeck"
+import { viewerQueryOptions, type Viewer } from "@/data/session"
 import { buildProfile, formatHoursWindowLabel } from "@/data/unwrappedProfile"
 import {
   monthWindows,
@@ -13,15 +15,7 @@ import {
   unwrappedWindowQueryOptions,
 } from "@/data/unwrappedQueries"
 import { UNWRAPPED_LABEL, UNWRAPPED_YEAR } from "@/data/unwrappedYear"
-import { handleFromPath, pathForHandle } from "@/handle"
 import { ApiError } from "@/lib/api/client"
-
-/**
- * The deck refusing a handle it has no credential for. Not a fault: see the Worker's 501.
- */
-export function isUnsupportedHandle(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 501
-}
 
 /** The twelve month windows of the covered year. Constant, so it is built once. */
 const YEAR_MONTHS = monthWindows(
@@ -29,116 +23,175 @@ const YEAR_MONTHS = monthWindows(
   `${UNWRAPPED_YEAR}-12-31T23:59:59Z`,
 )
 
-/**
- * The handle lives in the path, so a deck is a link somebody can send. This is the whole router:
- * read it on mount, push on submit, and listen for back and forward.
- */
-function useHandleRoute(): [string | null, (handle: string | null) => void] {
-  const [handle, setHandle] = useState(() => handleFromPath(window.location.pathname))
-
-  useEffect(() => {
-    const onPop = () => setHandle(handleFromPath(window.location.pathname))
-    window.addEventListener("popstate", onPop)
-    return () => window.removeEventListener("popstate", onPop)
-  }, [])
-
-  const navigate = useCallback((next: string | null) => {
-    window.history.pushState(null, "", next === null ? "/" : pathForHandle(next))
-    setHandle(next)
-  }, [])
-
-  return [handle, navigate]
+/** A read that needs a sign-in the visitor does not have. Not a fault: they just signed out. */
+export function needsSignIn(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401
 }
 
 export function App() {
-  const [handle, navigate] = useHandleRoute()
+  // The callback puts any failure in the query string rather than in a flash message, so a
+  // refresh does not resurrect an error the visitor has already read and moved past.
+  const [signInError] = useState(() => new URLSearchParams(window.location.search).get("error"))
 
-  useEffect(() => {
-    document.title = handle ? `@${handle} · Coding Agent Unwrapped` : "Coding Agent Unwrapped"
-  }, [handle])
-
-  if (handle === null) return <LandingPage onSubmit={(h) => navigate(h)} />
-  return <DeckPage handle={handle} onBack={() => navigate(null)} />
+  return (
+    <SuspenseQueryBoundary
+      pendingFallback={<Booting />}
+      renderError={() => <LandingPage signInAvailable={false} error="bad_callback" />}
+    >
+      <Routed signInError={signInError} />
+    </SuspenseQueryBoundary>
+  )
 }
 
-function DeckPage({ handle, onBack }: { handle: string; onBack: () => void }) {
+function Routed({ signInError }: { signInError: string | null }) {
+  const { data: viewer } = useSuspenseQuery(viewerQueryOptions())
+
+  useEffect(() => {
+    document.title = viewer.handle
+      ? `@${viewer.handle} · Coding Agent Unwrapped`
+      : "Coding Agent Unwrapped"
+  }, [viewer.handle])
+
+  if (!viewer.handle) {
+    return (
+      <LandingPage
+        signInAvailable={viewer.signInAvailable}
+        signInProblem={viewer.signInProblem}
+        error={signInError}
+      />
+    )
+  }
+  return <DeckPage viewer={viewer} handle={viewer.handle} />
+}
+
+/** Holds the page's shape for the one read that happens before anything can be drawn. */
+function Booting() {
   return (
-    // Capped, not stretched. On a tall desktop window an uncapped card pools its content in the
-    // middle of a lot of nothing; the cap keeps the sign poster-shaped and lets the page centre
-    // it. On a phone the viewport is the smaller of the two, so nothing changes there.
     <main className="mx-auto flex h-dvh max-h-[46rem] w-full max-w-4xl flex-col px-4 pt-5 pb-6 sm:px-6">
-      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pb-4">
-        <h1 className="font-headline text-2xl text-default sm:text-3xl">Coding Agent Unwrapped</h1>
-        <p className="font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase">
-          @{handle} · {UNWRAPPED_LABEL}
-        </p>
-        <button
-          type="button"
-          onClick={onBack}
-          className="ml-auto font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
-        >
-          Another year
-        </button>
-      </header>
-      <SuspenseQueryBoundary
-        // Remounting on the handle matters: without it React keeps the old deck's state, and a
-        // reader who switches handles sees the previous account's card position and toggles.
-        key={handle}
-        pendingFallback={<UnwrappedDeckSkeleton />}
-        // A 501 is this deck answering correctly, not failing, so it is not logged as a crash.
-        shouldLog={(error) => !isUnsupportedHandle(error)}
-        renderError={(error, retry) => (
-          <LoadFailure error={error} retry={retry} handle={handle} onBack={onBack} />
-        )}
-      >
-        <UnwrappedBody handle={handle} />
-      </SuspenseQueryBoundary>
+      <div className="pb-4">
+        <div className="h-8 w-72 bg-skeleton" />
+      </div>
+      <UnwrappedDeckSkeleton />
     </main>
   )
 }
 
-/**
- * The one read that is allowed to fail the page.
- *
- * 501 is its own screen, because it is not a failure: it is the honest answer that this deck
- * holds one account's credential and cannot read anybody else's year. Telling somebody their
- * deck "failed to load" when nothing failed would send them off reloading forever.
- */
-function LoadFailure({
-  error,
-  retry,
-  handle,
-  onBack,
-}: {
-  error: Error
-  retry: () => void
-  handle: string
-  onBack: () => void
-}) {
+function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
+  // In owner mode nobody signed in, so "Sign out" would offer to end a session that does not
+  // exist. What a reader actually wants there is their own year.
+  const owned = viewer.mode === "owner"
+  const signInAvailable = viewer.signInAvailable
+  const [consoleOpen, setConsoleOpen] = useState(false)
+  // Resolved here as well as in the body, from the same pure helper, so the hour cards and
+  // `entire activity` can never be reading two different zones.
+  const timezone = resolveTimezone()
+
+  // Backtick, the way an editor opens its terminal. Guarded on a typing target so it stays a
+  // literal backtick inside the console's own field, and on modifiers so it does not steal a
+  // browser shortcut.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "`" || event.altKey || event.ctrlKey || event.metaKey) return
+      const target = event.target
+      if (target instanceof HTMLElement) {
+        if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+          // Inside the console's own field a backtick closes it; anywhere else it is text.
+          if (target.id !== "uw-command") return
+        }
+      }
+      event.preventDefault()
+      setConsoleOpen((was) => !was)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
+
+  // The main element is capped, not stretched. On a tall desktop window an uncapped card pools
+  // its content in the middle of a lot of nothing; the cap keeps the sign poster-shaped and lets
+  // the page centre it. On a phone the viewport is the smaller of the two, so nothing changes.
+  return (
+    <>
+      <main className="mx-auto flex h-dvh max-h-[46rem] w-full max-w-4xl flex-col px-4 pt-5 pb-6 sm:px-6">
+        <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pb-4">
+          <h1 className="font-headline text-2xl text-default sm:text-3xl">
+            Coding Agent Unwrapped
+          </h1>
+          <p className="font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase">
+            @{handle} · {UNWRAPPED_LABEL}
+          </p>
+          <span className="ml-auto flex items-baseline gap-4">
+            <button
+              type="button"
+              onClick={() => setConsoleOpen((was) => !was)}
+              aria-expanded={consoleOpen}
+              aria-controls="uw-console"
+              className="font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
+            >
+              Console{" "}
+              <span aria-hidden className="text-[0.65rem] opacity-60">
+                `
+              </span>
+            </button>
+            {owned ? (
+              signInAvailable ? (
+                <a
+                  href="/auth/login"
+                  className="font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
+                >
+                  See your own year
+                </a>
+              ) : null
+            ) : (
+              <a
+                href="/auth/logout"
+                className="font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
+              >
+                Sign out
+              </a>
+            )}
+          </span>
+        </header>
+        <SuspenseQueryBoundary
+          // Remounting on the handle matters: without it React keeps the old deck's state, and
+          // somebody signing in after a sign-out sees the previous card position and toggles.
+          key={handle}
+          pendingFallback={<UnwrappedDeckSkeleton />}
+          // A 401 is this deck asking for a sign-in, not a crash.
+          shouldLog={(error) => !needsSignIn(error)}
+          renderError={(error, retry) => <LoadFailure error={error} retry={retry} />}
+        >
+          <UnwrappedBody handle={handle} />
+        </SuspenseQueryBoundary>
+      </main>
+      <CommandConsole
+        viewer={viewer}
+        timezone={timezone}
+        open={consoleOpen}
+        onClose={() => setConsoleOpen(false)}
+      />
+    </>
+  )
+}
+
+/** The one read that is allowed to fail the page. */
+function LoadFailure({ error, retry }: { error: Error; retry: () => void }) {
   const detail = error instanceof ApiError ? error.detail : undefined
 
-  if (isUnsupportedHandle(error)) {
+  if (needsSignIn(error)) {
     return (
       <div role="alert" className="flex flex-1 flex-col justify-center gap-5">
-        <p className="font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase">
-          Not available yet
-        </p>
-        <p className="font-headline text-3xl leading-tight text-default sm:text-4xl">
-          No deck for @{handle} yet.
+        <p className="font-headline text-3xl leading-tight text-default">
+          That sign-in has expired.
         </p>
         <p className="max-w-prose font-mono text-sm leading-6 text-muted">
-          This site reads a year through one account's credential, and entire.com has no public,
-          handle-keyed endpoint it could use to read somebody else's. That endpoint is designed but
-          not built, so until it ships every handle but one answers exactly this, whether or not the
-          account exists.
+          {detail ?? "Sign in again to read your year."}
         </p>
-        <button
-          type="button"
-          onClick={onBack}
+        <a
+          href="/auth/login"
           className="self-start border border-default px-3 py-1.5 font-mono text-xs text-default hover:bg-[var(--surface-muted)]"
         >
-          Try another username
-        </button>
+          Sign in again
+        </a>
       </div>
     )
   }
@@ -149,22 +202,13 @@ function LoadFailure({
       <p className="max-w-prose font-mono text-sm leading-6 text-muted">
         {detail ?? "The recap read did not come back."}
       </p>
-      <div className="flex gap-3">
-        <button
-          type="button"
-          onClick={retry}
-          className="border border-default px-3 py-1.5 font-mono text-xs text-default hover:bg-[var(--surface-muted)]"
-        >
-          Try again
-        </button>
-        <button
-          type="button"
-          onClick={onBack}
-          className="px-3 py-1.5 font-mono text-xs text-muted hover:text-default"
-        >
-          Another username
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={retry}
+        className="self-start border border-default px-3 py-1.5 font-mono text-xs text-default hover:bg-[var(--surface-muted)]"
+      >
+        Try again
+      </button>
     </div>
   )
 }

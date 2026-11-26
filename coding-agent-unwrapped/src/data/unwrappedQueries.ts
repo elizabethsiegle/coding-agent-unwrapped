@@ -7,18 +7,24 @@ import { addMonthsToKey, getBrowserTimeZone, toUtcMonthKey } from "@/lib/date"
 export type { ActivityResponse, RecapResponse }
 
 /**
- * Where the deck's figures come from in this deployment.
+ * Where the deck's figures come from.
  *
  * On entire.com the page rode the signed-in browser session and read the
- * `/api/v1/cache/user/*` endpoints. Standing on its own origin it has no such session, so it
- * calls this Worker instead (worker/index.ts), which holds an Entire token and spends it on
- * `/api/v1/me/recap` and `/api/v1/me/activity`. Same figures, same account; the credential is
- * the only thing that changed.
+ * `/api/v1/cache/user/*` endpoints. Standing on its own origin it has its own sign-in instead:
+ * the visitor authorises this deck against the Entire login server, the Worker keeps their
+ * token, and these reads go through it to `/api/v1/me/recap` and `/api/v1/me/activity`.
  *
- * Those two are the whole surface. A trail list and the user-sessions read used to sit here as
- * well, and both are guarded by `requireAuth` on a router mounted ahead of the bearer one, so a
- * token is answered 401 there however it is presented. Their cards were removed rather than
- * left to render an unavailable state on every visit.
+ * So no read here names a user. `/me/...` means whoever is signed in, which is the only way
+ * this works for more than one person: those endpoints report on the holder of the credential
+ * and take no user parameter.
+ *
+ * Those two are the whole surface the cards draw on. A trail list and the user-sessions read
+ * used to sit here as well; on entire.com both are guarded by `requireAuth` on a router mounted
+ * ahead of the bearer one, so a token is answered 401 there however it is presented, and their
+ * cards were removed rather than left to render an unavailable state on every visit.
+ *
+ * `/me/project-trails` on the regional API is a different matter and does answer a bearer
+ * token. The command pane reads it through `/api/trails`; no card does.
  */
 const RECAP_PATH = "/api/recap"
 const ACTIVITY_PATH = "/api/activity"
@@ -119,16 +125,17 @@ function optionalReadOptions<T>(
 }
 
 // Recap accepts no timezone parameter (its daily buckets are server-side).
-// The handle rides in the key as well as the URL: two handles are two different years, and a
-// key that left it out would serve one account's figures under the other's name.
+//
+// The handle is in the key but NOT in the URL. The Worker decides whose year this is from the
+// session cookie, so sending a handle would be decoration at best and a lie at worst. It stays
+// in the key because the cache outlives a sign-out: without it, signing in as somebody else
+// would redraw the deck from the previous visitor's cached figures.
 function recapKey(handle: string, since: string, until: string) {
   return [{ _id: "recap", handle, since, until }] as const
 }
 
-async function fetchRecap(handle: string, since: string, until: string, signal?: AbortSignal) {
-  const query =
-    `handle=${encodeURIComponent(handle)}` +
-    `&since=${encodeURIComponent(since)}&until=${encodeURIComponent(until)}`
+async function fetchRecap(since: string, until: string, signal?: AbortSignal) {
+  const query = `since=${encodeURIComponent(since)}&until=${encodeURIComponent(until)}`
   return await request<RecapResponse>(`${RECAP_PATH}?${query}`, { signal })
 }
 
@@ -138,7 +145,7 @@ export function unwrappedWindowQueryOptions(handle: string, year: number) {
   const until = `${year}-12-31T23:59:59Z`
   return queryOptions({
     queryKey: recapKey(handle, since, until),
-    queryFn: ({ signal }) => fetchRecap(handle, since, until, signal),
+    queryFn: ({ signal }) => fetchRecap(since, until, signal),
     staleTime: STALE_TIME,
   })
 }
@@ -149,7 +156,7 @@ export function unwrappedMonthQueryOptions(
   window: { since: string; until: string },
 ) {
   return optionalReadOptions(recapKey(handle, window.since, window.until), async (signal) => ({
-    data: await fetchRecap(handle, window.since, window.until, signal),
+    data: await fetchRecap(window.since, window.until, signal),
   }))
 }
 
@@ -172,7 +179,7 @@ export function unwrappedActivityQueryOptions(handle: string, timezone: string) 
     [{ _id: "activity", handle, timezone, timeframe: ACTIVITY_TIMEFRAME }] as const,
     async (signal) => ({
       data: await request<ActivityResponse>(
-        `${ACTIVITY_PATH}?handle=${encodeURIComponent(handle)}&timeframe=${ACTIVITY_TIMEFRAME}` +
+        `${ACTIVITY_PATH}?timeframe=${ACTIVITY_TIMEFRAME}` +
           `&timezone=${encodeURIComponent(timezone)}&limit=${ACTIVITY_LIMIT}`,
         { signal },
       ),
