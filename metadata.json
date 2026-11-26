@@ -1,0 +1,58 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8BEKJ9SW389MEAC5TSY6VWD",
+  "strategy": "manual-commit",
+  "branch": "codex/district-12-brain-demo",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "coding-agent-unwrapped/README.md",
+    "coding-agent-unwrapped/src/App.tsx",
+    "coding-agent-unwrapped/src/components/CommandConsole.test.tsx",
+    "coding-agent-unwrapped/src/components/CommandConsole.tsx",
+    "coding-agent-unwrapped/src/components/LandingPage.tsx",
+    "coding-agent-unwrapped/src/components/ShareComposer.test.tsx",
+    "coding-agent-unwrapped/src/components/ShareComposer.tsx",
+    "coding-agent-unwrapped/src/components/TokenConsole.test.tsx",
+    "coding-agent-unwrapped/src/components/TokenConsole.tsx",
+    "coding-agent-unwrapped/src/components/UnwrappedDeck.tsx",
+    "coding-agent-unwrapped/src/components/UnwrappedPage.test.tsx",
+    "coding-agent-unwrapped/src/components/cards/CardFrame.tsx",
+    "coding-agent-unwrapped/src/components/cards/ShareCard.tsx",
+    "coding-agent-unwrapped/src/components/cards/cards.test.tsx",
+    "coding-agent-unwrapped/src/data/consoleCommands.test.ts",
+    "coding-agent-unwrapped/src/data/consoleCommands.ts",
+    "coding-agent-unwrapped/src/data/session.ts",
+    "coding-agent-unwrapped/worker/index.test.ts",
+    "coding-agent-unwrapped/worker/index.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 246,
+    "cache_creation_tokens": 131527,
+    "cache_read_tokens": 39028510,
+    "output_tokens": 82436,
+    "api_call_count": 123
+  },
+  "redaction": {
+    "replacements": 24,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 22,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
