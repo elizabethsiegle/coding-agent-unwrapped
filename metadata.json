@@ -1,0 +1,55 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M8BABN6RTYK1J5WW0CG1Z64K",
+  "strategy": "manual-commit",
+  "branch": "codex/district-12-brain-demo",
+  "checkpoints_count": 8,
+  "files_touched": [
+    "coding-agent-unwrapped/.dev.vars.example",
+    "coding-agent-unwrapped/README.md",
+    "coding-agent-unwrapped/src/App.tsx",
+    "coding-agent-unwrapped/src/components/LandingPage.tsx",
+    "coding-agent-unwrapped/src/components/TokenConsole.test.tsx",
+    "coding-agent-unwrapped/src/components/TokenConsole.tsx",
+    "coding-agent-unwrapped/src/data/session.ts",
+    "coding-agent-unwrapped/src/data/unwrappedQueries.ts",
+    "coding-agent-unwrapped/src/handle.test.ts",
+    "coding-agent-unwrapped/src/handle.ts",
+    "coding-agent-unwrapped/src/main.tsx",
+    "coding-agent-unwrapped/src/styles.css",
+    "coding-agent-unwrapped/worker/auth.ts",
+    "coding-agent-unwrapped/worker/index.test.ts",
+    "coding-agent-unwrapped/worker/index.ts",
+    "coding-agent-unwrapped/wrangler.jsonc"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 334,
+    "cache_creation_tokens": 339190,
+    "cache_read_tokens": 35843034,
+    "output_tokens": 158855,
+    "api_call_count": 167
+  },
+  "redaction": {
+    "replacements": 59,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 26,
+      "credentialed_uri": 0,
+      "entropy": 35,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
