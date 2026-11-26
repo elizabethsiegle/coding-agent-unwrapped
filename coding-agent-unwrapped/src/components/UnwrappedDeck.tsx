@@ -40,6 +40,12 @@ export const CARD_ORDER: DeckCard[] = [
 const TOTAL = CARD_ORDER.length
 
 /**
+ * Where the share card sits, found rather than written down, so reordering the deck cannot
+ * leave the jump pointing at whatever ended up in that slot.
+ */
+const SHARE_INDEX = CARD_ORDER.findIndex((card) => card.id === "share")
+
+/**
  * How long the track must be quiet before its position is taken as final.
  *
  * Long enough that the gaps between scroll events during a smooth scroll do not read as the end
@@ -137,6 +143,9 @@ export function UnwrappedDeckSkeleton() {
             <li key={card.id} className="h-1 flex-1 rounded-full bg-muted/30" />
           ))}
         </ol>
+        <span className="font-mono text-sm text-muted" aria-hidden="true">
+          Share
+        </span>
         <span className="font-mono text-sm text-muted tabular-nums" aria-hidden="true">
           -- / --
         </span>
@@ -273,6 +282,15 @@ export function UnwrappedDeck({ profile }: { profile: UnwrappedProfile }) {
             />
           ))}
         </ol>
+        {/* Sharing used to live only on card 09, so sending your year meant finding it first.
+            It is reachable from every card now, which is the whole of the job. */}
+        <button
+          type="button"
+          onClick={() => goTo(SHARE_INDEX)}
+          className="font-mono text-sm text-muted underline-offset-4 hover:text-default hover:underline"
+        >
+          Share
+        </button>
         <span
           data-testid="unwrapped-counter"
           aria-live="polite"

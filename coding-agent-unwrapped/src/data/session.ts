@@ -20,17 +20,6 @@ export interface Viewer {
    * say whose it is rather than quietly implying it belongs to whoever is reading.
    */
   mode: "visitor" | "owner" | null
-  /**
-   * How the visitor's credential arrived, when one did. A pasted token has no refresh token,
-   * so its expiry is terminal and `entire auth status` has to say so differently from an
-   * OAuth session that renews itself. Absent in owner mode: nobody signed in.
-   */
-  source?: "oauth" | "paste"
-  /**
-   * Epoch ms the access token runs out, when the deck is holding one of the visitor's own.
-   * Metadata about their own session, never any part of the credential itself.
-   */
-  expiresAt?: number
 }
 
 /**

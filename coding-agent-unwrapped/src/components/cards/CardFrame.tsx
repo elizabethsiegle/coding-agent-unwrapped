@@ -85,7 +85,23 @@ export function CardFrame({
           </span>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col justify-center gap-6">{children}</div>
+        {/*
+          Two elements, and both are load-bearing.
+
+          This box used to be `min-h-0 flex-1 justify-center` with the children directly inside.
+          A card taller than the slot then shrank the box below its content and painted over the
+          proof line underneath, because nothing at this level clipped or scrolled. Dropping
+          `min-h-0` alone did not fix it: the box still resolved shorter than its content, so the
+          article never saw anything to scroll.
+
+          So the region scrolls, and the centring moved to `my-auto` on the inner box.
+          `justify-center` on a scroll container clips the top of content taller than the box and
+          makes it unreachable; auto margins collapse to zero when there is no room to spare and
+          centre when there is.
+        */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="my-auto flex flex-col gap-6">{children}</div>
+        </div>
 
         <p
           data-testid="card-proof"

@@ -1,13 +1,16 @@
 import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { buildProfile, type UnwrappedProfile } from "@/data/unwrappedProfile"
 import type { RecapResponse } from "@/data/unwrappedQueries"
 import { UNWRAPPED_LABEL, UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 
 import {
+  canCopyImages,
+  canShareFiles,
   composeCard,
+  defaultNote,
   drawShareImage,
   EXPORT_SIZES,
   exportFilename,
@@ -139,14 +142,13 @@ describe("the share composer", () => {
     render(<ShareComposer profile={emptyProfile} />)
     expect(within(preview()).getByText(/no card to compose/i)).toBeInTheDocument()
     expect(within(preview()).getByText("no tracked activity")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /download square/i })).toBeDisabled()
-    expect(screen.getByRole("button", { name: /download vertical/i })).toBeDisabled()
+    expect(screen.getByRole("button", { name: /^download$/i })).toBeDisabled()
   })
 
   it("says so when the browser cannot write the image rather than doing nothing", async () => {
     // jsdom has no 2d canvas context, which is the same path a browser without one takes.
     render(<ShareComposer profile={referenceProfile} />)
-    await userEvent.click(screen.getByRole("button", { name: /download square/i }))
+    await userEvent.click(screen.getByRole("button", { name: /^download$/i }))
     expect(screen.getByTestId("share-note")).toHaveTextContent(/cannot write the image/i)
   })
 
@@ -207,13 +209,13 @@ describe("the share composer", () => {
     Object.defineProperty(document, "fonts", { value: { ready }, configurable: true })
 
     render(<ShareComposer profile={referenceProfile} />)
-    expect(screen.getByRole("button", { name: /download square/i })).toBeDisabled()
+    expect(screen.getByRole("button", { name: /^download$/i })).toBeDisabled()
 
     await act(async () => {
       loaded()
       await ready
     })
-    expect(screen.getByRole("button", { name: /download square/i })).toBeEnabled()
+    expect(screen.getByRole("button", { name: /^download$/i })).toBeEnabled()
   })
 })
 
@@ -483,5 +485,84 @@ describe("the share image footer", () => {
   it("stacks when the window alone leaves no room at all", () => {
     const layout = footerLayout({ inner: 100, windowWidth: 200, measureHandle: () => 10 })
     expect(layout.stacked).toBe(true)
+  })
+})
+
+/**
+ * Getting the image out.
+ *
+ * The click path itself cannot run here: `readTokens` reads computed styles that only exist
+ * with the stylesheet applied, and jsdom has no 2d canvas context, so every composition in this
+ * file resolves to the "cannot write the image" branch. What these cover is the part that
+ * decides WHICH way out somebody is offered, which is where the judgement lives. Sharing and
+ * copying for real are checked in a browser.
+ */
+describe("getting the card out", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("offers no share button on a browser that will not take a file", () => {
+    // jsdom has no navigator.share at all, which is the same path a desktop browser takes.
+    render(<ShareComposer profile={referenceProfile} />)
+    expect(screen.queryByRole("button", { name: /^share$/i })).not.toBeInTheDocument()
+  })
+
+  it("offers one where the share sheet will take a file", () => {
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      share: vi.fn(),
+      canShare: vi.fn(() => true),
+    })
+    render(<ShareComposer profile={referenceProfile} />)
+    expect(screen.getByRole("button", { name: /^share$/i })).toBeInTheDocument()
+  })
+
+  it("asks whether a file can be shared rather than assuming share means files", () => {
+    const canShare = vi.fn((_data: ShareData) => false)
+    vi.stubGlobal("navigator", { ...navigator, share: vi.fn(), canShare })
+    expect(canShareFiles()).toBe(false)
+    // Asked with an actual file, which is the only question worth asking.
+    expect(canShare).toHaveBeenCalledWith(expect.objectContaining({ files: expect.any(Array) }))
+  })
+
+  it("treats a browser that throws on the probe as unable, not as a crash", () => {
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      share: vi.fn(),
+      canShare: () => {
+        throw new TypeError("nope")
+      },
+    })
+    expect(canShareFiles()).toBe(false)
+  })
+
+  it("needs both the clipboard and ClipboardItem before offering a copy", () => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { write: vi.fn() } })
+    vi.stubGlobal("ClipboardItem", undefined)
+    expect(canCopyImages()).toBe(false)
+  })
+
+  it("keeps the download, which is the one route every browser has", () => {
+    render(<ShareComposer profile={referenceProfile} />)
+    expect(screen.getByRole("button", { name: /^download$/i })).toBeInTheDocument()
+  })
+
+  it("picks the shape once, and says which is chosen", async () => {
+    render(<ShareComposer profile={referenceProfile} />)
+    const square = screen.getByRole("button", { name: /square/i })
+    const vertical = screen.getByRole("button", { name: /vertical/i })
+    expect(square).toHaveAttribute("aria-pressed", "true")
+
+    await userEvent.click(vertical)
+    expect(vertical).toHaveAttribute("aria-pressed", "true")
+    expect(square).toHaveAttribute("aria-pressed", "false")
+  })
+
+  it("names the quickest route out in the resting status line, not the pixel count", () => {
+    const size = EXPORT_SIZES.square
+    expect(defaultNote({ share: true, copy: true }, size)).toMatch(/^Share hands it straight/)
+    expect(defaultNote({ share: false, copy: true }, size)).toMatch(/^Copy, then paste/)
+    expect(defaultNote({ share: false, copy: false }, size)).toMatch(/^Saved as a PNG/)
+    // The dimensions still ride along, just not as the headline.
+    expect(defaultNote({ share: true, copy: true }, size)).toContain("1080 by 1080")
   })
 })

@@ -25,8 +25,10 @@ export function LandingPage({
   error: string | null
 }) {
   return (
+    // The body is already a centring flex column, so a shorter page sits lower on its own.
+    // The gaps are what place it; nothing here is pinned to the top of the viewport.
     <main className="mx-auto max-h-dvh w-full max-w-3xl overflow-y-auto px-5 py-10 sm:px-8">
-      <div className="flex flex-col gap-9">
+      <div className="flex flex-col gap-10">
         <header className="flex flex-col gap-5">
           <p className="font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase">
             {UNWRAPPED_LABEL}
@@ -37,8 +39,7 @@ export function LandingPage({
             <span className="text-orange-600 dark:text-orange-400">Unwrapped</span>
           </h1>
           <p className="max-w-prose font-mono text-sm leading-6 text-muted">
-            A year of agent work, read back one card at a time. Checkpoints, rest days, the hours
-            you actually keep, which agents showed up and when. Your own year, from your own
+            A year of agent work, read back one card at a time. Your own year, from your own
             account.
           </p>
         </header>
@@ -70,10 +71,10 @@ export function LandingPage({
             title="Bring a token from the CLI"
             lead={
               signInAvailable
-                ? "No redirect and no browser round trip. Useful if you would rather not grant anything, or you are already living in a terminal."
-                : "No OAuth client is registered for this deck yet, so this is the route that works. It needs nothing registered: the CLI already holds a credential for you."
+                ? "No redirect, no round trip. Useful if you are already in a terminal."
+                : "No OAuth client is registered for this deck, so this is the way in."
             }
-            note="What you paste is a live credential. It is checked against Entire, kept on this deck's server, and never sent back to your browser, written into the address bar, or stored in this page. Your browser holds a meaningless session id and nothing else. Signing out drops it."
+            note="A live credential. It is checked against Entire and kept on this deck's server; your browser only ever holds a session id. Signing out drops it."
           >
             <TokenConsole compact={signInAvailable} />
           </Route>
@@ -82,8 +83,7 @@ export function LandingPage({
         {signInProblem ? <SignInProblem detail={signInProblem} /> : null}
 
         <p className="border-t border-subtle pt-5 font-mono text-[0.7rem] leading-5 text-muted">
-          The cards are built from aggregate counts: checkpoints, sessions, repository totals and
-          the hours of the day you worked. You see your own year and nobody else&rsquo;s.
+          Aggregate counts only. You see your own year and nobody else&rsquo;s.
         </p>
       </div>
     </main>
@@ -144,9 +144,8 @@ function SignInProblem({ detail }: { detail: string }) {
     <div className="max-w-prose border border-dashed border-subtle px-4 py-3 font-mono text-[0.7rem] leading-6 text-muted">
       <p className="tracking-[0.14em] uppercase">Sign in with Entire is not on offer</p>
       <p className="pt-2">
-        The login server was asked about this deck&rsquo;s <code>ENTIRE_CLIENT_ID</code> and
-        answered: &ldquo;{detail}&rdquo; Until an OAuth client is registered for this origin, the
-        terminal above is the way in.
+        The login server answered: &ldquo;{detail}&rdquo; Until a client is registered for this
+        origin, the terminal above is the way in.
       </p>
     </div>
   )

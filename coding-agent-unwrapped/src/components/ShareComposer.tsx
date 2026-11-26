@@ -414,6 +414,50 @@ export function exportFilename(sizeLabel: string): string {
   return `unwrapped-${UNWRAPPED_YEAR}-${sizeLabel}.png`
 }
 
+/**
+ * Draws the card and hands back the file, so the three ways out of here share one composition.
+ * Resolves null when the browser cannot write a PNG at all, which the caller turns into the
+ * one honest sentence rather than a button that silently does nothing.
+ */
+function composeBlob(
+  card: ComposedCard,
+  tokens: DrawTokens,
+  size: (typeof EXPORT_SIZES)[ExportSizeId],
+): Promise<Blob | null> {
+  const canvas = document.createElement("canvas")
+  canvas.width = size.width
+  canvas.height = size.height
+  const ctx = canvas.getContext("2d")
+  if (ctx === null || typeof canvas.toBlob !== "function") return Promise.resolve(null)
+  drawShareImage(ctx, size, card, tokens)
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/png"))
+}
+
+/**
+ * Whether this browser can hand a PNG to the share sheet.
+ *
+ * Probed with an empty file rather than assumed from `navigator.share` existing: a browser can
+ * have `share` for links and refuse files, and a share button that throws on the one gesture
+ * somebody came here to make is worse than no button. Phones answer true, most desktops false,
+ * which is the right way round: the sheet is what makes this one tap on the device people
+ * actually post from.
+ */
+export function canShareFiles(): boolean {
+  if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
+    return false
+  }
+  try {
+    return navigator.canShare({ files: [new File([], "unwrapped.png", { type: "image/png" })] })
+  } catch {
+    return false
+  }
+}
+
+/** Whether the image can go straight to the clipboard, which is how a desktop posts it. */
+export function canCopyImages(): boolean {
+  return typeof navigator.clipboard?.write === "function" && typeof ClipboardItem === "function"
+}
+
 function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement("a")
@@ -427,11 +471,33 @@ function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
+/**
+ * What the status line says before anything has been clicked. It names the way out that is
+ * actually best here, so the resting state teaches the quickest route rather than describing
+ * pixel dimensions nobody asked about.
+ */
+export function defaultNote(
+  able: { share: boolean; copy: boolean },
+  size: { width: number; height: number },
+): string {
+  const shape = `${size.width} by ${size.height}.`
+  if (able.share) return `Share hands it straight to a message or a post. ${shape}`
+  if (able.copy) return `Copy, then paste it into a post or a message. ${shape}`
+  return `Saved as a PNG you can attach anywhere. ${shape}`
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
   const [enabled, setEnabled] = useState<Set<ShareFieldId>>(defaultFields)
   const [note, setNote] = useState("")
+  const [sizeId, setSizeId] = useState<ExportSizeId>("square")
+  // Composing is a repaint of a 1080px canvas plus a blob encode. Short, but long enough that
+  // a second click during it would compose the card twice and hand two files to the sheet.
+  const [busy, setBusy] = useState(false)
+  // Probed once per mount rather than per render: these never change under a live page, and
+  // `canShareFiles` builds a throwaway File to ask.
+  const [able] = useState(() => ({ share: canShareFiles(), copy: canCopyImages() }))
   // The faces are waited for here rather than inside the export. Awaiting mid-export would let a
   // toggle flipped during the wait miss the file that was already composed, so the wait happens
   // while the controls are still disabled and the drawing is always the card on screen.
@@ -466,95 +532,144 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
     })
   }
 
-  function exportImage(sizeId: ExportSizeId) {
+  /**
+   * One composition, three ways out of it. Each action says what happened in the status line,
+   * because a share sheet that opens behind the page and a clipboard write that silently fails
+   * look identical from here otherwise.
+   */
+  async function withImage(run: (blob: Blob, file: File) => Promise<string>) {
+    if (busy) return
     const size = EXPORT_SIZES[sizeId]
     const tokens = readTokens(surfaceRef.current)
-    const canvas = document.createElement("canvas")
-    canvas.width = size.width
-    canvas.height = size.height
-    const ctx = canvas.getContext("2d")
-    if (tokens === null || ctx === null || typeof canvas.toBlob !== "function") {
+    if (tokens === null) {
       setNote(UNAVAILABLE)
       return
     }
-    drawShareImage(ctx, size, card, tokens)
-    canvas.toBlob((blob) => {
+    setBusy(true)
+    try {
+      const blob = await composeBlob(card, tokens, size)
       if (blob === null) {
         setNote(UNAVAILABLE)
         return
       }
-      saveBlob(blob, exportFilename(size.label))
-      setNote(`Saved the ${size.label} image at ${size.width} by ${size.height}.`)
-    }, "image/png")
+      const file = new File([blob], exportFilename(size.label), { type: "image/png" })
+      setNote(await run(blob, file))
+    } catch (error) {
+      // Dismissing the share sheet rejects with AbortError. Somebody changing their mind is
+      // not a failure and must not be reported as one.
+      if (error instanceof DOMException && error.name === "AbortError") setNote("")
+      else setNote("That did not go through. The download still will.")
+    } finally {
+      setBusy(false)
+    }
   }
 
+  const shareImage = () =>
+    withImage(async (_blob, file) => {
+      await navigator.share({
+        files: [file],
+        title: `Coding Agent Unwrapped ${UNWRAPPED_YEAR}`,
+      })
+      return "Handed to the share sheet."
+    })
+
+  const copyImage = () =>
+    withImage(async (blob) => {
+      // The blob is passed directly rather than as a promise: it is already resolved here, and
+      // Safari only needs the promise form when the write races the gesture.
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })])
+      return "Copied. Paste it straight into a post or a message."
+    })
+
+  const downloadImage = () =>
+    withImage(async (blob) => {
+      const size = EXPORT_SIZES[sizeId]
+      saveBlob(blob, exportFilename(size.label))
+      return `Saved the ${size.label} image at ${size.width} by ${size.height}.`
+    })
+
   return (
-    <div className="flex flex-col gap-6" data-testid="share-composer">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-8">
-        <div
-          ref={surfaceRef}
-          data-testid="share-preview"
-          className="flex aspect-square w-full max-w-[22rem] shrink-0 flex-col gap-4 overflow-hidden border border-subtle bg-raised p-5"
-        >
-          <div className="flex items-baseline justify-between gap-4 border-b border-subtle pb-2 font-mono text-[0.6rem] tracking-[0.22em] text-muted uppercase">
-            <span>{UNWRAPPED_LABEL}</span>
-            <span>entire.com</span>
-          </div>
-
-          {profile.isEmpty ? (
-            <p className="font-mono text-xs leading-6 text-muted">
-              No tracked activity in this window yet, so there is no card to compose. The window
-              below is what the deck can say.
-            </p>
-          ) : (
-            <>
-              <p
-                data-share-token="display"
-                className="font-headline text-2xl leading-[0.95] tracking-tight text-emerald-700 uppercase dark:text-emerald-400"
-              >
-                {card.persona?.value ?? "Coding Agent Unwrapped"}
-              </p>
-              {card.basis ? (
-                <p className="font-mono text-[0.65rem] leading-5 text-muted">{card.basis.value}</p>
-              ) : null}
-
-              <dl className="grid grid-cols-2 gap-px border border-subtle bg-sunken">
-                {card.cells.map((cell) => (
-                  <div key={cell.label} className="flex flex-col gap-0.5 bg-raised px-3 py-2">
-                    <dt className="font-mono text-[0.55rem] tracking-[0.14em] text-muted uppercase">
-                      {cell.label}
-                    </dt>
-                    <dd className="font-headline text-xl leading-none text-default tabular-nums">
-                      {cell.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </>
-          )}
-
-          <div className="mt-auto flex items-baseline justify-between gap-4 border-t border-subtle pt-2">
-            <p data-share-token="ink" className="font-mono text-xs text-default">
-              {card.handle?.value ?? ""}
-            </p>
-            <p data-share-token="muted" className="font-mono text-[0.65rem] text-muted">
-              {card.window?.value ?? ""}
-            </p>
-          </div>
+    <div
+      className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-7"
+      data-testid="share-composer"
+    >
+      <div
+        ref={surfaceRef}
+        data-testid="share-preview"
+        className="flex aspect-square w-full max-w-[18rem] shrink-0 flex-col gap-2 overflow-hidden border border-subtle bg-raised p-4"
+      >
+        <div className="flex items-baseline justify-between gap-4 border-b border-subtle pb-2 font-mono text-[0.6rem] tracking-[0.22em] text-muted uppercase">
+          <span>{UNWRAPPED_LABEL}</span>
+          <span>entire.com</span>
         </div>
 
-        <div
-          role="group"
-          aria-labelledby={headingId}
-          className="flex min-w-0 flex-1 flex-col gap-3"
-        >
-          <p
+        {profile.isEmpty ? (
+          <p className="font-mono text-xs leading-6 text-muted">
+            No tracked activity in this window yet, so there is no card to compose. The window below
+            is what the deck can say.
+          </p>
+        ) : (
+          <>
+            <p
+              data-share-token="display"
+              className="font-headline text-2xl leading-[0.95] tracking-tight text-emerald-700 uppercase dark:text-emerald-400"
+            >
+              {card.persona?.value ?? "Coding Agent Unwrapped"}
+            </p>
+            {card.basis ? (
+              <p className="font-mono text-[0.65rem] leading-5 text-muted">{card.basis.value}</p>
+            ) : null}
+
+            <dl className="grid grid-cols-2 gap-px border border-subtle bg-sunken">
+              {card.cells.map((cell) => (
+                <div key={cell.label} className="flex flex-col gap-0.5 bg-raised px-3 py-2">
+                  <dt className="font-mono text-[0.55rem] tracking-[0.14em] text-muted uppercase">
+                    {cell.label}
+                  </dt>
+                  <dd className="font-headline text-xl leading-none text-default tabular-nums">
+                    {cell.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
+
+        <div className="mt-auto flex items-baseline justify-between gap-4 border-t border-subtle pt-2">
+          <p data-share-token="ink" className="font-mono text-xs text-default">
+            {card.handle?.value ?? ""}
+          </p>
+          <p data-share-token="muted" className="font-mono text-[0.65rem] text-muted">
+            {card.window?.value ?? ""}
+          </p>
+        </div>
+      </div>
+
+      {/*
+          Folded away by default, and this is a layout decision as much as a visual one. Seven
+          toggles were the tallest thing on the card, which pushed the three buttons that
+          actually send the image below the fold of an inner scroller. The defaults are already
+          the careful ones: every row is a bare count and switched on, the peak hour carries a
+          time zone and is switched off. So the common path is to send it, and the uncommon one
+          is one click away rather than in the way.
+        */}
+      {/* Everything that acts on the preview, beside it rather than under it. Stacked,
+            the preview had to shrink until it clipped the very card it previews. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <details className="group flex min-w-0 flex-1 flex-col gap-3" aria-labelledby={headingId}>
+          <summary
             id={headingId}
-            className="font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase"
+            className="cursor-pointer list-none font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase hover:text-default"
           >
             What goes in the image
-          </p>
-          <ul className="divide-y divide-subtle border-y border-subtle">
+            <span aria-hidden className="pl-2 opacity-60 group-open:hidden">
+              +
+            </span>
+            <span aria-hidden className="hidden pl-2 opacity-60 group-open:inline">
+              &minus;
+            </span>
+          </summary>
+          <ul className="mt-3 divide-y divide-subtle border-y border-subtle">
             {SHARE_FIELDS.map((field) => (
               <li key={field.id} className="flex items-center justify-between gap-4 py-1.5">
                 <span className="font-mono text-xs text-default">{field.label}</span>
@@ -567,35 +682,77 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
               </li>
             ))}
           </ul>
-          <p className="font-mono text-[0.68rem] leading-5 text-muted">
-            The covered window rides along whatever you switch off. Repository names, trail titles
-            and prompt text cannot reach an export at all.
+          <p className="pt-3 font-mono text-[0.68rem] leading-5 text-muted">
+            The covered window rides along whatever you switch off.
           </p>
-        </div>
-      </div>
+        </details>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          size="small"
-          variant="outline"
-          disabled={!canExport}
-          onClick={() => exportImage("square")}
-        >
-          Download square
-        </Button>
-        <Button
-          size="small"
-          variant="outline"
-          disabled={!canExport}
-          onClick={() => exportImage("vertical")}
-        >
-          Download vertical
-        </Button>
-        <p data-testid="share-note" role="status" className="font-mono text-[0.68rem] text-muted">
-          {note === ""
-            ? "Square is 1080 by 1080, vertical is 1080 by 1920. Both carry the same figures."
-            : note}
-        </p>
+        <div className="flex flex-col gap-3">
+          {/* The shape is chosen once, then every way out of here uses it. Two downloads side by
+            side made the size the decision and sharing an afterthought, which is backwards. */}
+          <div
+            role="group"
+            aria-label="Image shape"
+            className="flex w-fit border border-subtle font-mono text-[0.68rem]"
+          >
+            {(Object.keys(EXPORT_SIZES) as ExportSizeId[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={sizeId === id}
+                onClick={() => setSizeId(id)}
+                className={`px-3 py-1.5 tracking-[0.12em] uppercase ${
+                  sizeId === id
+                    ? "bg-[var(--text-default)] text-[var(--surface-raised)]"
+                    : "text-muted hover:text-default"
+                }`}
+              >
+                {EXPORT_SIZES[id].label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Offered first where it exists, because on a phone it is the whole job in one tap:
+              no file to find, no app to switch to. Absent on desktops that cannot take a file,
+              rather than present and throwing. */}
+            {able.share ? (
+              <Button
+                size="small"
+                variant="primary"
+                disabled={!canExport || busy}
+                onClick={shareImage}
+              >
+                Share
+              </Button>
+            ) : null}
+            {able.copy ? (
+              <Button
+                size="small"
+                variant={able.share ? "outline" : "primary"}
+                disabled={!canExport || busy}
+                onClick={copyImage}
+              >
+                Copy image
+              </Button>
+            ) : null}
+            <Button
+              size="small"
+              variant="outline"
+              disabled={!canExport || busy}
+              onClick={downloadImage}
+            >
+              Download
+            </Button>
+            <p
+              data-testid="share-note"
+              role="status"
+              className="font-mono text-[0.68rem] text-muted"
+            >
+              {note === "" ? defaultNote(able, EXPORT_SIZES[sizeId]) : note}
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   )

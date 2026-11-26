@@ -171,8 +171,10 @@ describe("the year the deck queries", () => {
       expect(render(<CoverCard profile={referenceProfile} />).container.textContent).toContain(
         `Unwrapped ${queriedYear}`,
       )
+      // The share card used to say the year twice, in an eyebrow and in its header. The eyebrow
+      // went so the send controls would fit above the fold; the header still carries the year,
+      // and so does the preview, which is the stamp that ends up burnt into the exported file.
       const share = render(<ShareCard profile={referenceProfile} />).container.textContent ?? ""
-      expect(share).toContain(`Your ${queriedYear}, in one card`)
       expect(share).toContain(`Unwrapped ${queriedYear}`)
       expect(render(<ColophonCard profile={referenceProfile} />).container.textContent).toContain(
         `in your ${queriedYear}`,

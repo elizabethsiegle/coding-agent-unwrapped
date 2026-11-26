@@ -98,41 +98,6 @@ The pasted value is treated as a credential from the first byte:
 - the session expires when the token's own `exp` says it does, because there is no refresh
   token to extend it, and the deck then says "run the command again" rather than "sign in".
 
-### The command pane
-
-Press `` ` `` on the deck, or use **Console** in the header, and a terminal docks under the
-cards. It needs a visitor signed in as themselves: see the `ENTIRE_TOKEN` section for the two
-commands that are refused on a deck reading with a shared token. It is the same four reads the cards make, typed instead of laid out:
-
-```
-entire auth status                       who the deck is reading as, and for how long
-entire recap [--since --until]           the year's totals, and the split by agent
-entire activity [--timeframe ...]        the hours of the day, as a bar per hour
-entire session list [--limit n]          recent sessions, newest first
-entire trail list [--limit n]            trails across the projects you can see
-entire auth logout                       drop the session
-help, clear                              the list, and an empty transcript
-```
-
-Tab completes a command name, or prints the candidates when a prefix matches several. Up walks
-back through what you ran.
-
-It is not a shell and does not pretend to be one. There is no process, no filesystem and nothing
-that writes. Every command maps onto an allowlisted `GET` in `worker/index.ts` or is refused in
-those words, so nothing typed here reaches a path the cards cannot already read. `entire
-checkpoint list` answers `no such command here` rather than failing somewhere upstream, and a
-`--timeframe` the API would reject is caught before the request is made rather than after.
-
-The figures print in full. `99,739,610` is what a terminal shows; `99.7M` is a card's job.
-
-Two notes on what it prints:
-
-- `entire session list` reads `/me/sessions`, which carries prompt text and repository names.
-  Neither is printed, and the pane says so under the table rather than leaving you to assume
-  the endpoint is that narrow.
-- `entire trail list` prints a warning when the response's `partial` names a region that did
-  not answer, because the list is then short by an unknown amount.
-
 ### Until then: ENTIRE_TOKEN
 
 Set `ENTIRE_TOKEN` to a personal Entire token and the deck works immediately, with no client
@@ -148,17 +113,12 @@ it. The owner's name comes from `/userinfo` rather than configuration, so the na
 cannot drift from the credential being spent.
 
 **Two reads are refused in owner mode.** `/api/sessions` and `/api/trails` answer `403
-visitor_only` when the credential in play is the shared `ENTIRE_TOKEN`. The cards are all
-aggregates, so a shared token showing counts to a visitor is the trade the section above
-describes. A session row is not an aggregate: it names its repository and carries the prompt
-that started it, and a trail row carries its title. Serving those with a token being spent on
-behalf of everyone who opens the link would hand one person's working life to strangers. The
-cards never read them; `entire session list` and `entire trail list` in the command pane do,
-and they say so rather than quietly returning nothing.
-
-```sh
-npx wrangler secret put ENTIRE_TOKEN
-```
+visitor_only` when the credential in play is the shared `ENTIRE_TOKEN`. Every card is an
+aggregate, so a shared token showing counts is the trade the section above describes. A session
+row is not an aggregate: it names its repository and carries the prompt that started it, and a
+trail row carries its title. No card reads either route today, so the guard protects routes
+nothing calls. It is left in because the day something does call them is not the day to
+remember this.
 
 ## Ten cards, not twelve
 
@@ -169,8 +129,8 @@ single visit, so they are gone rather than left in to apologise forever.
 
 That reason still holds for **What's public**, which read `/api/v1/cache/user/sessions`, a BFF
 path with no regional equivalent. It does **not** hold for **Trails**: `/me/project-trails` on
-the regional API answers a bearer token perfectly well, which is what `entire trail list` in the
-command pane now reads. The card could come back. It has not been brought back here, because
+the regional API answers a bearer token perfectly well, which is what `entire trail list` in `entire trail list`
+would read. The card could come back. It has not been brought back here, because
 removing it also removed `THE FINISHER` from the persona set and changed what `THE PLANNER`
 rests on, and those are copy decisions rather than a plumbing fix.
 
@@ -198,7 +158,7 @@ npx wrangler dev                  # Worker + built assets on :8787
 one shell and `npm run dev` in another; Vite proxies `/api` to the Worker.
 
 ```sh
-npm test          # 305 tests, jsdom
+npm test          # 281 tests, jsdom
 npm run typecheck # app and Worker, separately
 npm run build     # typecheck, then Vite build to dist/
 npm run deploy    # build, then wrangler deploy
@@ -210,15 +170,30 @@ Their own figures, and nobody else's: checkpoint and session counts, repository 
 totals, active and idle days, per-agent monthly counts, skill names and counts, and the hours
 of day they work.
 
-The ten cards read `/me/recap` and `/me/activity`, which carry aggregates and nothing else. The
-command pane adds `/me/sessions` and `/me/project-trails`, which do not: a session row carries
-its prompt and its repository, and a trail row carries its title. Those rows are the visitor's
-own, fetched with the visitor's own credential, and the pane prints session names, agents and
-counts while leaving prompts and repository names out. Trail titles it does print, because a
-trail list without titles is a list of numbers.
+The deck reads `/me/recap` and `/me/activity`, which carry aggregates and nothing else. No
+repository name, prompt text or trail title reaches either one.
 
-Sharing the URL shares the deck, not the data. Whoever opens it signs in as themselves and
-sees their own year.
+## Sharing
+
+Every card carries a **Share** control in the deck's top bar, which jumps to the share card
+from wherever you are. Sharing used to live only on card 09, so sending your year meant finding
+it first.
+
+The composer picks a shape once, square or vertical, and then offers whichever ways out this
+browser actually has:
+
+- **Share** hands the PNG straight to the system share sheet, so on a phone it is one tap into
+  a message or a post with no file to find afterwards. Offered only where `navigator.canShare`
+  says it will take a file, asked with a real file rather than assumed from `share` existing.
+- **Copy image** writes the PNG to the clipboard, which is how a desktop posts it.
+- **Download** is always there, because every browser has it.
+
+Dismissing the share sheet rejects with `AbortError`; that is somebody changing their mind, and
+it is not reported as a failure.
+
+What can reach an image is unchanged and still bounded in `shareFields.ts`: counts, dates, the
+handle and a fixed persona title. Repository names, trail titles, prompt text and skill names
+have no path into an export, whatever the toggles say.
 
 ## Layout
 
@@ -226,9 +201,9 @@ sees their own year.
 worker/auth.ts        the PKCE sign-in flow and server-side sessions
 worker/index.ts       the allowlisted proxy; spends a visitor's token only on their own reads
 src/data/session.ts   who is signed in
-src/App.tsx           the router: landing page or deck, and the console's backtick toggle
-src/data/consoleCommands.ts  the command pane's interpreter: parse, read, format
-src/components/CommandConsole.tsx  the docked terminal itself
+src/App.tsx           the router: landing page or deck
+src/components/ShareComposer.tsx   the composed image, its toggles, and the ways out of it
+src/components/shareFields.ts      the export boundary: what may reach an image at all
 src/components/       the landing page, the deck, the ten cards, the share composer
 src/data/             derivations, ported from the monorepo with their tests
 src/data/apiTypes.ts  the slice of the API this deck reads, written from live responses

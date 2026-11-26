@@ -328,34 +328,11 @@ describe("who is signed in", () => {
     expect(await res.json()).toEqual({ handle: null, signInAvailable: true, mode: null })
   })
 
-  // The command pane's `entire auth status` prints both. They describe the visitor's own
-  // session; neither is any part of the credential, which never leaves this Worker.
-  it("says how the credential arrived and when it runs out", async () => {
-    const expiresAt = Date.now() + 1_800_000
-    const { cookie } = signedIn({ handle: "ada", source: "paste", expiresAt })
-    const res = await worker.fetch(get("/api/me", cookie), env())
-    expect(await res.json()).toMatchObject({ source: "paste", expiresAt })
-  })
-
-  it("calls a session with no recorded source an OAuth one, which is what it is", async () => {
-    const { cookie } = signedIn({ handle: "ada" })
-    const res = await worker.fetch(get("/api/me", cookie), env())
-    expect(await res.json()).toMatchObject({ source: "oauth" })
-  })
-
   it("never puts the tokens themselves in the answer", async () => {
     const { cookie } = signedIn({ handle: "ada", accessToken: "visitor-token" })
     const body = await (await worker.fetch(get("/api/me", cookie), env())).text()
     expect(body).not.toContain("visitor-token")
     expect(body).not.toContain("visitor-refresh")
-  })
-
-  it("says nothing about a credential in owner mode, because nobody signed in", async () => {
-    const res = await worker.fetch(get("/api/me"), env({ ENTIRE_TOKEN: "owner-token" }))
-    const body = (await res.json()) as Record<string, unknown>
-    expect(body.mode).toBe("owner")
-    expect(body.source).toBeUndefined()
-    expect(body.expiresAt).toBeUndefined()
   })
 })
 
@@ -491,8 +468,20 @@ describe("the reads that are personal", () => {
 })
 
 describe("signing in by pasting a token from the CLI", () => {
-  /** A token the stubbed login server will vouch for. */
-  const TOKEN = "ent_" + "a".repeat(40)
+  /**
+   * A token shaped like the real thing, because `expiryOf` reads the `exp` out of it to decide
+   * how long the session lives. An Entire token is a JWT: three dot-separated parts beginning
+   * "eyJ". A fixture that is not one sends every paste down the fallback branch, which is how
+   * the JWT path went untested while every test passed.
+   */
+  function jwt(claims: Record<string, unknown>): string {
+    const part = (value: unknown) =>
+      btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+    return `${part({ alg: "RS256", typ: "JWT" })}.${part(claims)}.${"s".repeat(43)}`
+  }
+
+  /** A token the stubbed login server will vouch for. Expires in an hour, as a real one does. */
+  const TOKEN = jwt({ sub: "01ABC", exp: Math.floor(Date.now() / 1000) + 3600 })
 
   function post(body: unknown, headers: Record<string, string> = {}): Request {
     return new Request("https://deck.example/auth/token", {
@@ -541,14 +530,17 @@ describe("signing in by pasting a token from the CLI", () => {
   })
 
   it("refuses a paste that is plainly not a token, without asking Entire", async () => {
-    const res = await worker.fetch(post({ token: "$ entire auth token\nent_abc" }), env())
+    const res = await worker.fetch(
+      post({ token: "$ entire auth token\neyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhIn0.sig" }),
+      env(),
+    )
     expect(res.status).toBe(400)
     const userinfo = upstream.mock.calls.filter(([i]) => String(i).includes("/userinfo"))
     expect(userinfo).toHaveLength(0)
   })
 
   it("refuses a short paste rather than forwarding a fragment", async () => {
-    const res = await worker.fetch(post({ token: "ent_123" }), env())
+    const res = await worker.fetch(post({ token: "eyJhbGciOi" }), env())
     expect(res.status).toBe(400)
   })
 
@@ -564,6 +556,31 @@ describe("signing in by pasting a token from the CLI", () => {
   it("refuses a GET, which would put a credential in the URL", async () => {
     const res = await worker.fetch(get("/auth/token"), env())
     expect(res.status).toBe(405)
+  })
+
+  /**
+   * A pasted token carries no refresh token, so the session must die when the credential does
+   * rather than outlive it in KV for a fortnight and then fail upstream with nothing to say.
+   */
+  it("ends the session when the token's own exp says it does", async () => {
+    const expiresAt = Math.floor(Date.now() / 1000) + 600
+    const res = await worker.fetch(post({ token: jwt({ exp: expiresAt }) }), env())
+    const id = /uw_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1]
+    const stored = JSON.parse(sessions.store.get(`session:${id}`)!) as {
+      expiresAt: number
+      source: string
+    }
+    expect(stored.source).toBe("paste")
+    expect(stored.expiresAt).toBe(expiresAt * 1000)
+  })
+
+  it("falls back to the session cap when the token carries no usable exp", async () => {
+    const res = await worker.fetch(post({ token: jwt({ sub: "no-exp-here" }) }), env())
+    const id = /uw_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1]
+    const stored = JSON.parse(sessions.store.get(`session:${id}`)!) as { expiresAt: number }
+    // Fourteen days, not ten minutes: a token that will not say when it expires must not be
+    // treated as already expired.
+    expect(stored.expiresAt).toBeGreaterThan(Date.now() + 13 * 24 * 60 * 60 * 1000)
   })
 
   it("works with no OAuth client registered, because that is the whole point", async () => {

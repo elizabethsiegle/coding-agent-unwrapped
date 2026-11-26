@@ -272,12 +272,6 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
         signInAvailable: client.ok,
         signInProblem: isConfigured(env) && !client.ok ? client.detail : undefined,
         mode: session ? "visitor" : env.ENTIRE_TOKEN ? "owner" : null,
-        // Metadata about the visitor's own session, and nothing from inside the credential:
-        // how it arrived, and when it stops working. `entire auth status` in the command pane
-        // prints both, and the two cases end differently (a pasted token has no refresh token,
-        // so it expires for good). Absent in owner mode, where nobody signed in.
-        source: session ? (session.source ?? "oauth") : undefined,
-        expiresAt: session?.expiresAt,
       },
       200,
     )

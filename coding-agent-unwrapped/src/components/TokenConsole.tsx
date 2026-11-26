@@ -33,6 +33,9 @@ interface Line {
 const OPENING: Line[] = [
   { id: 0, kind: "output", text: "Entire Unwrapped: bring your own credential." },
   { id: 1, kind: "output", text: "Step 1. Run this where the Entire CLI is signed in." },
+  // Said before they run it, because the output is a JWT of several hundred characters and
+  // the first instinct on seeing that wall of text is that something went wrong. It did not.
+  { id: 2, kind: "output", text: "It prints one long line. Copy all of it." },
 ]
 
 export function TokenConsole({ compact }: { compact: boolean }) {
@@ -158,7 +161,7 @@ export function TokenConsole({ compact }: { compact: boolean }) {
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            placeholder="ent_..."
+            placeholder="eyJ..."
             className="min-w-0 flex-1 border-0 bg-transparent p-0 text-console caret-[var(--console-accent)] placeholder:text-console-dim focus:ring-0 focus:outline-none"
           />
           {/* A real submit, so Enter works and the button is not the only way through. */}

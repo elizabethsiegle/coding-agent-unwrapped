@@ -469,8 +469,10 @@ describe("the ten cards", () => {
   it("mounts the share composer and its exports in its slot", () => {
     render(<ShareCard profile={referenceProfile} />)
     const slot = screen.getByTestId("share-composer-slot")
-    expect(slot).toContainElement(screen.getByRole("button", { name: /download square/i }))
-    expect(slot).toContainElement(screen.getByRole("button", { name: /download vertical/i }))
+    expect(slot).toContainElement(screen.getByRole("button", { name: /^download$/i }))
+    // The shape is picked once and every way out uses it, so both shapes are offered here
+    // rather than one download button each.
+    expect(slot).toContainElement(screen.getByRole("button", { name: /vertical/i }))
   })
 
   it("keeps trail titles out of the share card", () => {

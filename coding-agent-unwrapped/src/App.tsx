@@ -1,7 +1,6 @@
 import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
 
-import { CommandConsole } from "@/components/CommandConsole"
 import { LandingPage } from "@/components/LandingPage"
 import { SuspenseQueryBoundary } from "@/components/SuspenseQueryBoundary"
 import { UnwrappedDeck, UnwrappedDeckSkeleton } from "@/components/UnwrappedDeck"
@@ -81,98 +80,48 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
   // exist. What a reader actually wants there is their own year.
   const owned = viewer.mode === "owner"
   const signInAvailable = viewer.signInAvailable
-  const [consoleOpen, setConsoleOpen] = useState(false)
-  // Resolved here as well as in the body, from the same pure helper, so the hour cards and
-  // `entire activity` can never be reading two different zones.
-  const timezone = resolveTimezone()
 
-  // Backtick, the way an editor opens its terminal. Guarded on a typing target so it stays a
-  // literal backtick inside the console's own field, and on modifiers so it does not steal a
-  // browser shortcut.
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "`" || event.altKey || event.ctrlKey || event.metaKey) return
-      const target = event.target
-      if (target instanceof HTMLElement) {
-        if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
-          // Inside the console's own field a backtick closes it; anywhere else it is text.
-          if (target.id !== "uw-command") return
-        }
-      }
-      event.preventDefault()
-      setConsoleOpen((was) => !was)
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
-
-  // The main element is capped, not stretched. On a tall desktop window an uncapped card pools
-  // its content in the middle of a lot of nothing; the cap keeps the sign poster-shaped and lets
-  // the page centre it. On a phone the viewport is the smaller of the two, so nothing changes.
   return (
-    <>
-      <main className="mx-auto flex h-dvh max-h-[46rem] w-full max-w-4xl flex-col px-4 pt-5 pb-6 sm:px-6">
-        <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pb-4">
-          <h1 className="font-headline text-2xl text-default sm:text-3xl">
-            Coding Agent Unwrapped
-          </h1>
-          <p className="font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase">
-            @{handle} · {UNWRAPPED_LABEL}
-          </p>
-          <span className="ml-auto flex items-baseline gap-4">
-            <button
-              type="button"
-              onClick={() => setConsoleOpen((was) => !was)}
-              aria-expanded={consoleOpen}
-              aria-controls="uw-console"
-              className="font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
-            >
-              Console{" "}
-              <span aria-hidden className="text-[0.65rem] opacity-60">
-                `
-              </span>
-            </button>
-            {owned ? (
-              signInAvailable ? (
-                <a
-                  href="/auth/login"
-                  className="font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
-                >
-                  See your own year
-                </a>
-              ) : null
-            ) : (
+    <main className="mx-auto flex h-dvh max-h-[46rem] w-full max-w-4xl flex-col px-4 pt-5 pb-6 sm:px-6">
+      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pb-4">
+        <h1 className="font-headline text-2xl text-default sm:text-3xl">Coding Agent Unwrapped</h1>
+        <p className="font-mono text-[0.65rem] tracking-[0.22em] text-muted uppercase">
+          @{handle} · {UNWRAPPED_LABEL}
+        </p>
+        <span className="ml-auto flex items-baseline gap-4">
+          {owned ? (
+            signInAvailable ? (
               <a
-                href="/auth/logout"
+                href="/auth/login"
                 className="font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
               >
-                Sign out
+                See your own year
               </a>
-            )}
-          </span>
-        </header>
-        <SuspenseQueryBoundary
-          // Remounting on the handle matters: without it React keeps the old deck's state, and
-          // somebody signing in after a sign-out sees the previous card position and toggles.
-          key={handle}
-          pendingFallback={<UnwrappedDeckSkeleton />}
-          // A 401 is this deck asking for a sign-in, not a crash.
-          shouldLog={(error) => !needsSignIn(error)}
-          renderError={(error, retry) => <LoadFailure error={error} retry={retry} />}
-        >
-          <UnwrappedBody handle={handle} />
-        </SuspenseQueryBoundary>
-      </main>
-      <CommandConsole
-        viewer={viewer}
-        timezone={timezone}
-        open={consoleOpen}
-        onClose={() => setConsoleOpen(false)}
-      />
-    </>
+            ) : null
+          ) : (
+            <a
+              href="/auth/logout"
+              className="font-mono text-xs text-muted underline-offset-4 hover:text-default hover:underline"
+            >
+              Sign out
+            </a>
+          )}
+        </span>
+      </header>
+      <SuspenseQueryBoundary
+        // Remounting on the handle matters: without it React keeps the old deck's state, and
+        // somebody signing in after a sign-out sees the previous card position and toggles.
+        key={handle}
+        pendingFallback={<UnwrappedDeckSkeleton />}
+        // A 401 is this deck asking for a sign-in, not a crash.
+        shouldLog={(error) => !needsSignIn(error)}
+        renderError={(error, retry) => <LoadFailure error={error} retry={retry} />}
+      >
+        <UnwrappedBody handle={handle} />
+      </SuspenseQueryBoundary>
+    </main>
   )
 }
-
 /** The one read that is allowed to fail the page. */
 function LoadFailure({ error, retry }: { error: Error; retry: () => void }) {
   const detail = error instanceof ApiError ? error.detail : undefined

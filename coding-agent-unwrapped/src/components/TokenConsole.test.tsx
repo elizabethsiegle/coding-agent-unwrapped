@@ -5,8 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { TokenConsole } from "./TokenConsole"
 
-/** Long enough to be a plausible credential, so the component is not the thing rejecting it. */
-const TOKEN = "ent_" + "x".repeat(40)
+/**
+ * Shaped like the real thing: an Entire token is a JWT, three dot-separated parts beginning
+ * "eyJ", several hundred characters long. The old fixture began "ent_", which nothing in the
+ * product ever produces, and a fixture that does not look like production data hides the
+ * assumptions built on its shape.
+ */
+const TOKEN = `eyJ${"h".repeat(30)}.eyJ${"p".repeat(60)}.${"s".repeat(40)}`
 
 function renderConsole() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -41,6 +46,21 @@ describe("the token console", () => {
     expect(screen.getByText(/entire auth token/)).toBeInTheDocument()
   })
 
+  /**
+   * The field used to suggest "ent_...", a shape nothing in the product has ever produced.
+   * An Entire token is a JWT, so somebody pasting a 700-character string beginning "eyJ" was
+   * being told, by the one hint on screen, that they had copied the wrong thing.
+   */
+  it("hints at the shape a token actually has", () => {
+    renderConsole()
+    expect(screen.getByLabelText(/paste/i)).toHaveAttribute("placeholder", "eyJ...")
+  })
+
+  it("warns that the command prints a long line, before anybody runs it", () => {
+    renderConsole()
+    expect(screen.getByText(/one long line/i)).toBeInTheDocument()
+  })
+
   it("sends the pasted token to the Worker, not anywhere else", async () => {
     const user = userEvent.setup()
     renderConsole()
@@ -61,7 +81,9 @@ describe("the token console", () => {
     await waitFor(() => expect(screen.getByText(/Signed in as @ada/)).toBeInTheDocument())
     expect(container.innerHTML).not.toContain(TOKEN)
     // What it says instead: the length and the last few characters.
-    expect(screen.getByText(/44 characters, ending xxxx/)).toBeInTheDocument()
+    expect(
+      screen.getByText(new RegExp(`${TOKEN.length} characters, ending ${TOKEN.slice(-4)}`)),
+    ).toBeInTheDocument()
   })
 
   it("clears the field once the Worker has answered", async () => {
