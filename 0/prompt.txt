@@ -1,0 +1,39 @@
+vibe-coded vibes in the beginning with some text and font sizes giving it. make it look less-vibe coded
+
+---
+
+vibe-coded vibes in the beginning with some text and font sizes giving it. make it look less-vibe coded
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"Leave setup as is","question":"The UI edit can proceed independently. Entire reports that uncommitted files block its index, and the repository has no Graph guide. The session requires confirmation before setup. Should I run the setup commands?","questionItemId":"[\"request_user_input_async\",\"call_503bed7a4f344f2aa9be2a93648e821e\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"Leave setup as is","question":"The UI edit can proceed independently. Entire reports that uncommitted files block its index, and the repository has no Graph guide. The session requires confirmation before setup. Should I run the setup commands?","questionItemId":"[\"request_user_input_async\",\"call_503bed7a4f344f2aa9be2a93648e821e\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+commit, push, deploy
+
+---
+
+commit, push, deploy
+
+---
+
+make it look more human-generated but cute, unique
+
+---
+
+make it look more human-generated but cute, unique
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"Publish to the same Worker","question":"The illustrated revision is ready for browser checks. Would you like it published to the same live Worker now, or would you like to review a local preview first?","questionItemId":"[\"request_user_input_async\",\"call_c8c6333aeb454030b7351c65cd6bf5b1\",0]"}]
+</send_user_message_question_reply>
