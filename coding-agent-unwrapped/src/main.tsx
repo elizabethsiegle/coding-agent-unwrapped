@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client"
 import { App, needsSignIn } from "./App"
 import { ApiError } from "./lib/api/client"
 import "./styles.css"
+import "./recap-pass.css"
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -37,13 +37,21 @@ export function CoverCard({ profile }: UnwrappedCardProps) {
       }
     >
       {isEmpty ? (
-        <p className="font-sign text-sign leading-tight font-semibold">
-          No tracked checkpoints to show.
-        </p>
+        <div className="cover-entry">
+          <img className="cover-marmot" src="/trail-marmot.webp" alt="" width="360" height="270" />
+          <p className="cover-count">No tracked checkpoints yet.</p>
+        </div>
       ) : (
         <div className="grid items-center gap-4 sm:grid-cols-2 sm:gap-10">
-          <div>
-            <h3 className="font-sign text-[clamp(2.5rem,5vw,3.25rem)] leading-none font-semibold tabular-nums">
+          <div className="cover-entry">
+            <img
+              className="cover-marmot"
+              src="/trail-marmot.webp"
+              alt=""
+              width="360"
+              height="270"
+            />
+            <h3 className="cover-count">
               {totals.sessions.toLocaleString("en")}{" "}
               {totals.sessions === 1 ? "session" : "sessions"}
             </h3>

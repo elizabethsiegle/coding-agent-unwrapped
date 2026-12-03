@@ -83,7 +83,7 @@ export function CardFrame({
     >
       {/* A sign has an edge you can see from the lift. The card used to be a hairline the same
           value as the page, which left it reading as a vague lighter rectangle. */}
-      <article className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto border border-default bg-raised p-5 sm:px-9 sm:py-7 [@media(max-height:38rem)]:gap-3 [@media(max-height:38rem)]:p-4">
+      <article className="recap-sheet flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto border border-default bg-raised p-5 sm:px-9 sm:py-7 [@media(max-height:38rem)]:gap-3 [@media(max-height:38rem)]:p-4">
         {/*
           The signpost. It was a tracked-out all-caps eyebrow with the card number and name
           joined by a middle dot, and the year set the same way on the right: two identical

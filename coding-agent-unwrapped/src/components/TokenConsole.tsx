@@ -76,17 +76,17 @@ export function TokenConsole({ compact }: { compact: boolean }) {
   return (
     <section aria-label="Sign in with a token from the Entire CLI">
       <p className="text-body text-muted">
-        Run this where you’re signed in to the Entire CLI. Copy the full token it prints on one long
-        line.
+        Run this in a terminal signed in to Entire. Your token prints on one long line.
       </p>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 bg-console px-3.5 py-1 text-console">
+      <div className="pass-command mt-3 flex flex-wrap items-center justify-between gap-x-3 px-3.5 py-1">
         <code className="py-2 font-mono text-sm">{COMMAND}</code>
         <button
           type="button"
           onClick={copyCommand}
-          className="min-h-10 text-sm text-console-dim underline underline-offset-4 hover:text-console focus-visible:outline-2"
+          aria-label={copied ? "Command copied" : "Copy command"}
+          className="min-h-10 text-sm underline underline-offset-4 hover:decoration-2 focus-visible:outline-2"
         >
-          {copied ? "Copied" : "Copy command"}
+          {copied ? "Copied" : "Copy"}
         </button>
       </div>
 
@@ -108,13 +108,9 @@ export function TokenConsole({ compact }: { compact: boolean }) {
             spellCheck={false}
             aria-describedby="token-storage"
             placeholder="eyJ..."
-            className="min-h-11 min-w-0 flex-[1_1_10rem] border border-default bg-raised px-3 font-mono text-base focus-visible:outline-2 focus-visible:outline-offset-1"
+            className="pass-input min-h-11 min-w-0 flex-[1_1_9rem] px-3 font-mono text-base focus-visible:outline-2 focus-visible:outline-offset-1"
           />
-          <button
-            type="submit"
-            disabled={busy || !token.trim()}
-            className="min-h-11 bg-default px-5 text-body font-medium text-[var(--surface-raised)] enabled:hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
+          <button type="submit" disabled={busy || !token.trim()} className="pass-button">
             {busy ? "Signing in…" : "Sign in"}
           </button>
         </div>
