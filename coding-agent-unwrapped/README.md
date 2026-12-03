@@ -75,16 +75,13 @@ are registered inside entire-core (the `entiredb` checkout) by an operator, the 
 
 ### The terminal route, which needs nothing registered
 
-The landing page is a trailhead board with two graded routes to the same deck.
+**Sign in with Entire** opens the OAuth flow when the login server accepts the configured client.
+Visitors can also choose **Use a CLI token instead**. When browser sign-in is unavailable,
+the token form opens directly.
 
-**Sign in with Entire** (green circle) is the OAuth flow above, and appears once
-`ENTIRE_CLIENT_ID` is set.
-
-**Bring a token from the CLI** (blue square) is a terminal pane. It prints the one command to
-run, `entire auth token`, and takes the result back. `POST /auth/token` checks the paste
-against the login server's `/userinfo`, and a token Entire will not answer for is refused
-there. It needs no client registration at all, so on a deck with no `ENTIRE_CLIENT_ID` it is
-the only route and the board says so.
+Run `entire auth token` in a signed-in terminal and paste the result into the form.
+`POST /auth/token` checks the token against the login server's `/userinfo` endpoint before
+creating a session.
 
 The pasted value is treated as a credential from the first byte:
 

@@ -83,15 +83,14 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
 
   return (
     <main className="mx-auto flex h-dvh max-h-[46rem] w-full max-w-4xl flex-col px-4 pt-5 pb-6 sm:px-6">
-      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pb-4">
-        <h1 className="font-sign text-lede leading-none font-semibold tracking-tight text-default uppercase">
-          Coding Agent Unwrapped
-        </h1>
-        {/* Was "@handle · Unwrapped 2026" in tracked capitals. A middle-dot meta string is
-            template chrome; the handle is the one thing here worth reading, so it is set as
-            data and the year lives on the cover, which is the card that announces it. */}
-        <p className="font-mono text-legend text-muted">@{handle}</p>
-        <span className="ml-auto flex items-baseline gap-4">
+      <header className="flex items-baseline justify-between gap-3 pb-4">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="font-text text-lg leading-tight font-semibold text-default">
+            Coding Agent Unwrapped
+          </h1>
+          <p className="min-w-0 break-all font-mono text-sm text-muted">@{handle}</p>
+        </div>
+        <span className="shrink-0">
           {owned ? (
             signInAvailable ? (
               <a

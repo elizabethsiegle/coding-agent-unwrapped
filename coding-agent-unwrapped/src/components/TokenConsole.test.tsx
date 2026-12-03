@@ -65,7 +65,7 @@ describe("the token console", () => {
     const user = userEvent.setup()
     renderConsole()
     await user.type(screen.getByLabelText(/paste/i), TOKEN)
-    await user.click(screen.getByRole("button", { name: /enter/i }))
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }))
 
     await waitFor(() => expect(posted).toBeDefined())
     expect(posted!.method).toBe("POST")
@@ -76,7 +76,7 @@ describe("the token console", () => {
     const user = userEvent.setup()
     const { container } = renderConsole()
     await user.type(screen.getByLabelText(/paste/i), TOKEN)
-    await user.click(screen.getByRole("button", { name: /enter/i }))
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }))
 
     await waitFor(() => expect(screen.getByText(/Signed in as @ada/)).toBeInTheDocument())
     expect(container.innerHTML).not.toContain(TOKEN)
@@ -91,7 +91,7 @@ describe("the token console", () => {
     renderConsole()
     const field = screen.getByLabelText(/paste/i)
     await user.type(field, TOKEN)
-    await user.click(screen.getByRole("button", { name: /enter/i }))
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }))
     await waitFor(() => expect(field).toHaveValue(""))
   })
 
@@ -114,12 +114,12 @@ describe("the token console", () => {
     const user = userEvent.setup()
     renderConsole()
     await user.type(screen.getByLabelText(/paste/i), TOKEN)
-    await user.click(screen.getByRole("button", { name: /enter/i }))
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }))
     await waitFor(() => expect(screen.getByText(/Entire said no\./)).toBeInTheDocument())
   })
 
   it("will not submit an empty line", async () => {
     renderConsole()
-    expect(screen.getByRole("button", { name: /enter/i })).toBeDisabled()
+    expect(screen.getByRole("button", { name: /^sign in$/i })).toBeDisabled()
   })
 })

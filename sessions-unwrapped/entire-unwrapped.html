@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coding Agent Unwrapped</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: a register screen, then a full-bleed horizontal card deck, scroll-snapped.
+   Ski-resort trail-map signage: saturated route colours, stencil-condensed display type,
+   survey-marker mono for data and proof. */
+:root{
+  --ink:#0C0F12;          /* slate ground, cold not black */
+  --snow:#F6F3EC;         /* signage white */
+  --blaze:#FF4A17;        /* trail blaze orange, the one confident accent */
+  --glacier:#2F6DF6;      /* blue-square run */
+  --pine:#0E5C44;         /* green-circle run */
+  --brass:#D9A441;        /* survey marker */
+  --plum:#5B2A7A;         /* double-black */
+  --dusk:#1A2026;         /* raised slate */
+  --hair:rgba(246,243,236,.22);
+  --display:'Archivo','Archivo Expanded',Impact,'Haettenschweiler','Arial Narrow Bold',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--ink);color:var(--snow);
+  font-family:var(--display);font-variation-settings:'wdth' 100;
+  -webkit-font-smoothing:antialiased;overflow:hidden;
+}
+
+/* ======== REGISTER (entry screen) ======== */
+#gate{
+  position:fixed;inset:0;z-index:60;background:var(--ink);
+  display:flex;overflow-y:auto;padding:32px max(24px,env(safe-area-inset-right)) 32px max(24px,env(safe-area-inset-left));
+}
+#gate[hidden]{display:none}
+#gate,.c-cover{font-family:Archivo,Arial,sans-serif}
+#gate .wrap{width:min(100%,32rem);margin:auto}
+#gate .mark{
+  display:flex;gap:9px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--hair);
+  font-size:16px;font-weight:600;
+}
+#gate .mark .year{margin-left:auto;font:14px var(--mono);color:#b4b6b7}
+.gate-h,.cover-head{
+  margin:28px 0 0;font-size:clamp(36px,6vw,48px);font-weight:650;line-height:1.04;
+  letter-spacing:-.03em;text-wrap:balance;
+}
+#gate .lede,.cover-summary{font-size:16px;line-height:1.55;color:#c5c6c6;margin:14px 0 0}
+#try{
+  font:inherit;color:var(--snow);background:none;border:0;padding:0;cursor:pointer;
+  text-decoration:underline;text-underline-offset:3px;
+}
+.field{margin-top:28px}
+.field label{display:block;font-size:16px;font-weight:600;margin-bottom:8px}
+.gate-controls{display:flex;flex-wrap:wrap;gap:8px}
+.inputrow{flex:1 1 11rem;min-width:0;display:flex;align-items:center;border:1px solid #73777b}
+.inputrow span{padding-left:12px;font:16px var(--mono);color:#b4b6b7}
+.inputrow input{
+  flex:1;width:100%;min-width:0;background:transparent;border:0;color:var(--snow);
+  font:16px var(--mono);padding:11px 8px;outline:none;
+}
+.inputrow input::placeholder{color:#999fa2}
+.inputrow:focus-within,#gate button:focus-visible{outline:2px solid var(--blaze);outline-offset:3px}
+#go{
+  background:var(--blaze);color:var(--ink);border:0;cursor:pointer;
+  padding:12px 18px;font:600 16px/1.35 Archivo,Arial,sans-serif;
+}
+#go:hover{background:#ff683b}
+.cover-head{margin:0;font-size:clamp(36px,7vw,52px)}
+.c-cover .inner{justify-content:center}
+.cover-date{margin:0 0 14px;font:14px/1.5 var(--mono);color:#b4b6b7}
+.c-cover .proof{margin-top:26px;font:14px/1.5 Archivo,Arial,sans-serif;color:#b4b6b7}
+
+/* ======== DECK ======== */
+#deck{
+  height:100%;display:flex;overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;scroll-behavior:smooth;
+  scrollbar-width:none;-ms-overflow-style:none;
+}
+#deck::-webkit-scrollbar{display:none}
+.card{position:relative;flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;overflow:hidden;display:flex}
+.card::before{content:"";position:absolute;inset:0;background-image:var(--topo,none);background-size:620px 620px;mix-blend-mode:overlay;opacity:.5;pointer-events:none}
+.inner{
+  position:relative;z-index:1;width:100%;max-width:560px;margin:0 auto;display:flex;flex-direction:column;
+  padding-left:max(22px,env(safe-area-inset-left,0px));
+  padding-right:max(22px,env(safe-area-inset-right,0px));
+  padding-block:clamp(56px,8.5vh,80px) clamp(70px,10vh,86px);
+  overflow-y:auto;scrollbar-width:none;
+}
+.inner::-webkit-scrollbar{display:none}
+.c-cover{background:var(--ink)}
+.c-year{background:var(--blaze);color:#1A0A04}
+.c-trails{background:var(--pine)}
+.c-rhythm{background:var(--brass);color:#241803}
+.c-night{background:#070B10}
+.c-agents{background:var(--glacier)}
+.c-words{background:var(--snow);color:var(--ink)}
+.c-skills{background:#123C33}
+.c-person{background:var(--plum)}
+
+/* skill bars: name over a measured rule, longest first */
+.skills{display:flex;flex-direction:column;gap:0;margin-top:20px}
+.skrow{display:flex;flex-direction:column;gap:5px;padding-block:9px;border-top:1px solid currentColor}
+.skrow:last-child{border-bottom:1px solid currentColor}
+.sktop{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.skname{font-family:var(--mono);font-size:11.5px;letter-spacing:.02em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skrow.hot .skname{color:var(--blaze)}
+.skn{font-size:17px;font-weight:900;font-variation-settings:'wdth' 104;line-height:1;font-variant-numeric:tabular-nums}
+.skbar{height:4px;background:currentColor;opacity:.32;transform-origin:left}
+.skrow.hot .skbar{background:var(--blaze);opacity:1}
+.c-share{background:var(--dusk)}
+.c-meta{background:var(--ink)}
+
+.eyebrow{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;opacity:.62;margin:0 0 auto}
+.huge{font-size:clamp(66px,22vw,132px);line-height:.82;font-weight:900;font-variation-settings:'wdth' 112,'wght' 900;letter-spacing:-.035em;margin:0;text-wrap:balance}
+.big{font-size:clamp(42px,12.4vw,72px);line-height:.88;font-weight:900;font-variation-settings:'wdth' 108,'wght' 900;letter-spacing:-.03em;margin:0}
+.mid{font-size:clamp(25px,7vw,36px);line-height:1.04;font-weight:800;font-variation-settings:'wdth' 96;letter-spacing:-.018em;margin:0;text-wrap:balance}
+.say{font-family:var(--mono);font-size:13.5px;line-height:1.58;max-width:40ch;margin:0;opacity:.9}
+.say.sm{font-size:11.5px;opacity:.62}
+.num{font-variant-numeric:tabular-nums}
+.stack{display:flex;flex-direction:column;gap:clamp(14px,3vh,22px);margin-top:clamp(18px,4.5vh,34px)}
+.rule{height:2px;background:currentColor;opacity:.28;border:0;margin:0}
+
+.rows{display:flex;flex-direction:column;gap:0;margin-top:auto;padding-top:clamp(16px,3vh,26px)}
+.row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding-block:12px;border-top:1px solid currentColor}
+.row:last-child{border-bottom:1px solid currentColor}
+.row .k{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;opacity:.7;min-width:0}
+.row .v{font-size:clamp(27px,7.6vw,40px);font-weight:900;font-variation-settings:'wdth' 104;line-height:1;letter-spacing:-.025em;white-space:nowrap}
+.row .v small{font-size:.42em;font-weight:700;opacity:.62;margin-left:.3em;letter-spacing:0}
+
+.proof{margin-top:clamp(16px,3vh,24px);padding-top:11px;border-top:1.5px solid currentColor;font-family:var(--mono);font-size:10.5px;line-height:1.65;letter-spacing:.02em}
+.proof b{display:block;font-size:9px;font-weight:700;letter-spacing:.17em;text-transform:uppercase;opacity:.55;margin-bottom:6px}
+.proof code{display:block;opacity:.88;word-break:break-word;background:none;padding:0}
+.proof a{color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;opacity:.88}
+.proof a:hover{opacity:1;text-decoration-color:var(--blaze)}
+.proof a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+.hist{display:flex;align-items:flex-end;gap:2px;height:108px;margin-top:22px}
+.hist i{flex:1;background:currentColor;opacity:.3;border-radius:1px 1px 0 0;min-height:2px;display:block;transform-origin:bottom}
+.hist i.peak{opacity:1}
+.hist i.owl{opacity:.72}
+.histax{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;letter-spacing:.08em;opacity:.6;margin-top:7px}
+
+/* monthly agent mix: the switch, shown over time, in one unit (checkpoints) */
+.months{display:flex;align-items:flex-end;gap:5px;height:132px;margin-top:20px}
+.months .mo{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;min-width:0;transform-origin:bottom}
+.months .seg{display:block;width:100%}
+.months .seg.cc{background:currentColor}
+.months .seg.cx{background:currentColor;opacity:.42}
+.months .seg.un{background:currentColor;opacity:.16}
+.monthax{display:flex;gap:5px;margin-top:7px}
+.monthax span{flex:1;text-align:center;font-family:var(--mono);font-size:10px;letter-spacing:.04em;opacity:.6;min-width:0}
+.legend{display:flex;gap:16px;margin-top:12px;font-family:var(--mono);font-size:10.5px;letter-spacing:.05em}
+.legend i{display:inline-block;width:11px;height:11px;background:currentColor;margin-right:6px;vertical-align:-1px}
+.legend i.dim{opacity:.42}
+.legend i.faint{opacity:.16}
+
+.wordlist{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:20px;align-items:baseline}
+.wordlist b{font-size:clamp(18px,5.4vw,29px);font-weight:900;font-variation-settings:'wdth' 92;letter-spacing:-.015em;line-height:1}
+.wordlist b sup{font-family:var(--mono);font-size:10px;font-weight:700;opacity:.5;margin-left:3px;vertical-align:super}
+.wordlist b.hot{color:var(--blaze)}
+
+.quote{position:relative;margin-top:22px;padding:17px 0 15px;border-top:1.5px solid currentColor;border-bottom:1.5px solid currentColor}
+.quote::after{content:"";position:absolute;top:-5px;left:0;width:26px;height:8px;background:var(--blaze);transform:rotate(-1.5deg);transform-origin:left center}
+.quote p{font-family:var(--mono);font-size:13px;line-height:1.6;margin:0}
+.quote cite{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;opacity:.55;font-style:normal;margin-top:10px}
+.quote a{color:inherit}
+
+.sharecard{border:2px solid var(--snow);padding:20px 18px;background:var(--ink);display:flex;flex-direction:column;gap:14px;margin-top:16px}
+.sc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.sc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--hair)}
+.sc-grid div{background:var(--ink);padding:12px 11px;min-width:0}
+.sc-grid .n{font-size:clamp(25px,6.8vw,33px);font-weight:900;line-height:1;letter-spacing:-.025em}
+.sc-grid .l{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;opacity:.6;margin-top:6px}
+.sc-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;opacity:.65}
+.toggles{display:flex;flex-direction:column;gap:2px;margin-top:18px}
+.tg{display:flex;align-items:center;gap:11px;padding-block:9px;border-top:1px solid var(--hair);cursor:pointer}
+.tg:last-child{border-bottom:1px solid var(--hair)}
+.tg input{appearance:none;width:34px;height:19px;border:1.5px solid var(--snow);position:relative;flex:0 0 auto;cursor:pointer;background:transparent;margin:0}
+.tg input::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:11px;background:var(--snow);transition:transform .14s ease}
+.tg input:checked{background:rgba(255,74,23,.16);border-color:var(--blaze)}
+.tg input:checked::after{transform:translateX(15px);background:var(--blaze)}
+.tg input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.tg span{font-family:var(--mono);font-size:11.5px;letter-spacing:.04em}
+.tg.off span{opacity:.4;text-decoration:line-through}
+.dl{display:flex;gap:9px;margin-top:16px;flex-wrap:wrap}
+.dl button{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;background:transparent;color:var(--snow);border:1.5px solid var(--snow);padding:11px 14px;cursor:pointer}
+.dl button.pri{background:var(--blaze);border-color:var(--blaze);color:#1A0A04}
+.dl button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+
+.ledger{display:flex;flex-direction:column;gap:0;margin-top:20px;font-family:var(--mono);font-size:11px}
+.ledger div{display:flex;justify-content:space-between;gap:12px;padding-block:9px;border-top:1px solid var(--hair)}
+.ledger div:last-child{border-bottom:1px solid var(--hair)}
+.ledger .a{opacity:.58;letter-spacing:.06em;text-transform:uppercase;min-width:0}
+.ledger .b{text-align:right;font-weight:700;word-break:break-all}
+.foot{font-family:var(--mono);font-size:10px;line-height:1.6;letter-spacing:.05em;opacity:.5;margin-top:20px;text-transform:uppercase}
+.restart{
+  margin-top:18px;align-self:flex-start;background:transparent;color:var(--snow);
+  border:1.5px solid var(--hair);font-family:var(--mono);font-size:10.5px;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;padding:11px 14px;cursor:pointer;
+}
+.restart:hover{border-color:var(--blaze);color:var(--blaze)}
+.restart:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+
+#bar{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);z-index:40;display:flex;gap:3px;
+  padding:13px max(22px,env(safe-area-inset-left,0px)) 0 max(22px,env(safe-area-inset-right,0px));pointer-events:none}
+#bar i{flex:1;height:3px;background:rgba(246,243,236,.26);display:block;transition:background .3s ease}
+#bar i.on{background:var(--blaze)}
+#bar i.done{background:rgba(246,243,236,.7)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--ink);z-index:62}
+#nav{position:fixed;z-index:40;bottom:calc(15px + env(safe-area-inset-bottom,0px));
+  left:max(22px,env(safe-area-inset-left,0px));right:max(22px,env(safe-area-inset-right,0px));
+  display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none}
+#nav button{pointer-events:auto;background:rgba(12,15,18,.6);color:var(--snow);border:1.5px solid rgba(246,243,236,.4);width:40px;height:40px;cursor:pointer;font-size:17px;line-height:1;transition:transform .16s cubic-bezier(.16,1,.3,1)}
+#nav button:not(:disabled):hover{transform:translateY(-2px)}
+#nav button:disabled{opacity:.22;cursor:default}
+#nav button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+#counter{pointer-events:none;font:13px var(--mono);opacity:.8}
+#samp{position:fixed;z-index:42;top:calc(env(safe-area-inset-top,0px) + 23px);left:max(22px,env(safe-area-inset-left,0px));
+  font:13px/1.4 var(--mono);background:var(--ink);color:var(--snow);padding:3px 6px}
+#samp.sample{background:var(--brass);color:var(--ink)}
+
+/* ========= MOTION =========
+   Everything above is the resting state. Nothing below runs until JS adds .anim. */
+@keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes grow{from{transform:scaleY(.02)}to{transform:scaleY(1)}}
+@keyframes stampin{from{opacity:0;transform:rotate(-14deg) scale(.86)}to{opacity:1;transform:rotate(-1.5deg) scale(1)}}
+@keyframes tick{from{transform:rotate(-1.5deg) scaleX(0)}to{transform:rotate(-1.5deg) scaleX(1)}}
+@keyframes gateout{from{opacity:1}to{opacity:0;transform:translateY(-14px)}}
+.anim .card.live .eyebrow{animation:rise .42s cubic-bezier(.2,.7,.3,1) backwards}
+.anim .card.live .huge,
+.anim .card.live .big{animation:wipe .62s cubic-bezier(.22,.8,.26,1) .1s backwards}
+.anim .card.live .mid,
+.anim .card.live .say,
+.anim .card.live .stack,
+.anim .card.live .sharecard,
+.anim .card.live .toggles,
+.anim .card.live .dl,
+.anim .card.live .ledger,
+.anim .card.live .restart,
+.anim .card.live .proof{animation:rise .5s cubic-bezier(.2,.7,.3,1) .26s backwards}
+.anim .card.live .rows .row{animation:rise .46s cubic-bezier(.2,.7,.3,1) backwards}
+.anim .card.live .rows .row:nth-child(1){animation-delay:.3s}
+.anim .card.live .rows .row:nth-child(2){animation-delay:.38s}
+.anim .card.live .rows .row:nth-child(3){animation-delay:.46s}
+.anim .card.live .quote{animation:rise .5s cubic-bezier(.2,.7,.3,1) .34s backwards}
+.anim .card.live .quote::after{animation:tick .44s cubic-bezier(.2,.8,.3,1) .6s backwards}
+.anim .card.live .hist i{animation:grow .55s cubic-bezier(.2,.8,.3,1) backwards}
+.anim .card.live .wordlist b{animation:rise .4s cubic-bezier(.2,.7,.3,1) backwards}
+.anim .card.live .months .mo{animation:grow .58s cubic-bezier(.2,.8,.3,1) backwards}
+.anim .card.live .skrow{animation:rise .44s cubic-bezier(.2,.7,.3,1) backwards}
+.anim .card.live .skbar{animation:wipe .6s cubic-bezier(.22,.8,.26,1) .42s backwards}
+.anim .card.live .legend,
+.anim .card.live .monthax{animation:rise .44s cubic-bezier(.2,.7,.3,1) .62s backwards}
+.anim .card.live .blazemark{animation:stampin .54s cubic-bezier(.16,1,.3,1) .5s backwards}
+#gate.leaving{animation:gateout .34s cubic-bezier(.16,1,.3,1) forwards;pointer-events:none}
+.blazemark{position:absolute;top:clamp(52px,7.6vh,74px);right:max(22px,env(safe-area-inset-right,0px));
+  width:34px;height:46px;z-index:2;opacity:.9;transform:rotate(-1.5deg)}
+
+@media (prefers-reduced-motion:reduce){
+  #deck{scroll-behavior:auto}
+  .anim .card.live *{animation:none!important}
+  #gate.leaving{animation:none}
+  *{transition:none!important}
+}
+@media (max-width:380px){.inner{padding-block:52px 68px}}
+</style>
+
+<!-- ======== REGISTER ======== -->
+<div id="gate">
+  <div class="wrap">
+    <div class="mark">
+      <svg width="13" height="18" viewBox="0 0 34 46" aria-hidden="true"><rect width="34" height="46" fill="#FF4A17"/><rect x="6" y="6" width="22" height="34" fill="#0C0F12"/></svg>
+      <span>Entire</span><span class="year">2026</span>
+    </div>
+    <h1 class="gate-h">Coding Agent Unwrapped</h1>
+    <p class="lede">Open the recorded recap for <button id="try" type="button">@elizabethsiegle</button> or enter another handle to see a sample.</p>
+
+    <form class="field" id="handle-form">
+      <label for="handle">Entire or GitHub username</label>
+      <div class="gate-controls">
+        <div class="inputrow">
+          <span aria-hidden="true">@</span>
+          <input id="handle" name="handle" type="text" autocomplete="username" spellcheck="false"
+                 autocapitalize="none" placeholder="username" enterkeyhint="go">
+        </div>
+        <button id="go" type="submit">Open recap</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="bar"></div>
+<div id="samp">Recorded recap</div>
+
+<div id="deck" inert>
+
+  <!-- 0 COVER -->
+  <section class="card c-cover">
+    <div class="inner">
+      <p class="cover-date" data-f="windowNote">11 April to 10 November 2026</p>
+      <h2 class="cover-head" data-f="coverHead" tabindex="-1">117 sessions</h2>
+      <p class="cover-summary" data-f="coverLine">779 checkpoints across 45 repositories.</p>
+      <p class="proof" data-f="coverProof">Counts come from @elizabethsiegle’s Entire recap.</p>
+    </div>
+  </section>
+
+  <!-- 1 THE YEAR -->
+  <section class="card c-year">
+    <div class="inner">
+      <p class="eyebrow">01 · your year in building</p>
+      <p class="big" style="margin-top:auto" data-f="yearHead">88 days on,<br>126 days off.</p>
+      <p class="say" style="margin-top:16px" data-f="yearSub">Six days off in six months. The only two in a row were 15 and 16 August.</p>
+      <div class="rows">
+        <div class="row"><span class="k">Checkpoints</span><span class="v num" data-f="tasks" data-count="779">779</span></div>
+        <div class="row"><span class="k">Repositories touched</span><span class="v num" data-f="repos" data-count="36">36</span></div>
+        <div class="row"><span class="k">Tokens through the pipe</span><span class="v num" data-f="tokens" data-count="96.9" data-dec="1">96.9<small>million</small></span></div>
+      </div>
+      <div class="proof">
+        <b>Proof</b>
+        <code>entire api --to cell "/api/v1/me/activity?timezone=America/Los_Angeles"</code>
+        <code><a href="https://entire.com" target="_blank" rel="noopener">Open your activity page on entire.com</a></code>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 TRAILS -->
+  <section class="card c-trails">
+    <svg class="blazemark" viewBox="0 0 34 46" aria-hidden="true"><rect width="34" height="46" fill="#F6F3EC"/><rect x="6" y="6" width="22" height="34" fill="#0E5C44"/></svg>
+    <div class="inner">
+      <p class="eyebrow">02 · the trails you left</p>
+      <p class="big" style="margin-top:auto" data-f="trailHead">50 trails.<br>26 finished.<br>11 never<br>started.</p>
+      <p class="say" style="margin-top:16px" data-f="trailSub">Three of the eleven stuck in planning are just changing a background colour.</p>
+      <div class="quote">
+        <p data-f="trailList" data-html="1">
+          <a href="https://entire.com/gh/elizabethsiegle/-/trails/29" target="_blank" rel="noopener">#29 make background red</a><br>
+          <a href="https://entire.com/gh/elizabethsiegle/-/trails/45" target="_blank" rel="noopener">#45 change background to green</a><br>
+          <a href="https://entire.com/gh/elizabethsiegle/-/trails/51" target="_blank" rel="noopener">#51 swap the paper background for a soft bay blue</a>
+        </p>
+        <cite data-f="trailCite">all three · still in planning</cite>
+      </div>
+      <div class="rows">
+        <div class="row"><span class="k">Complete</span><span class="v num" data-f="tComplete" data-count="26">26</span></div>
+        <div class="row"><span class="k">Building</span><span class="v num" data-f="tBuilding" data-count="13">13</span></div>
+        <div class="row"><span class="k">Planning</span><span class="v num" data-f="tPlanning" data-count="11">11</span></div>
+      </div>
+      <div class="proof"><b>Proof</b><code>entire trail list --mine --json</code></div>
+    </div>
+  </section>
+
+  <!-- 3 RHYTHM -->
+  <section class="card c-rhythm">
+    <div class="inner">
+      <p class="eyebrow">03 · your building rhythm</p>
+      <p class="big" style="margin-top:auto" data-f="rhythmHead">October ate<br>your year.</p>
+      <p class="say" style="margin-top:14px" data-f="rhythmSub">216 checkpoints in 31 days, more than April, May and July combined. Your single biggest day was 9 September: 53 checkpoints.</p>
+      <div class="hist" id="hist" role="img" data-f="histLabel" data-attr="aria-label" aria-label="Checkpoints by hour of day."></div>
+      <div class="histax"><span>12a</span><span>6a</span><span>12p</span><span data-f="peakLabel">4p peak</span><span>11p</span></div>
+      <div class="rows" style="margin-top:20px">
+        <div class="row"><span class="k">Longest streak</span><span class="v num" data-f="streak" data-count="14">14<small>days</small></span></div>
+        <div class="row"><span class="k">Peak session length</span><span class="v num" data-f="peakSession" data-count="2.8" data-dec="1">2.8<small>hours</small></span></div>
+      </div>
+      <div class="proof"><b>Proof</b><code>entire recap --90 &nbsp;·&nbsp; stats.streak, stats.continuity_hours</code><code data-f="rhythmNote">A checkpoint is one save inside a task.</code></div>
+    </div>
+  </section>
+
+  <!-- 4 NIGHT -->
+  <section class="card c-night">
+    <div class="inner">
+      <p class="eyebrow">04 · the hours nobody saw</p>
+      <p class="big" style="margin-top:auto;color:var(--brass)" data-f="nightHead">One in eight<br>checkpoints<br>landed after<br>10pm.</p>
+      <p class="say" style="margin-top:16px" data-f="nightSub">Your 11pm hour holds 94 of them. Your 4am hour holds none. There is a line and you have found it.</p>
+      <div class="rows">
+        <div class="row"><span class="k">After 10pm</span><span class="v num" data-f="nightPct" data-count="12.7" data-dec="1">12.7<small>%</small></span></div>
+        <div class="row"><span class="k">Midnight hour</span><span class="v num" data-f="midnight" data-count="39">39</span></div>
+        <div class="row"><span class="k">Logged at 3am</span><span class="v num" data-f="threeAm" data-count="7">7</span></div>
+      </div>
+      <div class="proof"><b>Proof</b><code>entire api --to cell /api/v1/me/activity &nbsp;·&nbsp; hourly_contributions[]</code></div>
+    </div>
+  </section>
+
+  <!-- 5 AGENTS -->
+  <section class="card c-agents">
+    <div class="inner">
+      <p class="eyebrow">05 · your ai collaborators</p>
+      <p class="big" style="margin-top:auto" data-f="agentHead">You changed<br>partners in<br>the autumn.</p>
+      <p class="say" style="margin-top:14px" data-f="agentSub">Across the full window Claude Code wins by a mile. Across your last 88 sessions, Codex ran 48 to Claude's 40.</p>
+      <div class="months" id="months" role="img" data-f="monthsLabel" data-attr="aria-label" aria-label="Checkpoints by month, split by agent."></div>
+      <div class="monthax" id="monthax"></div>
+      <div class="legend"><span><i></i>Claude Code</span><span><i class="dim"></i>Codex</span><span><i class="faint"></i>Unattributed</span></div>
+      <div class="rows" style="margin-top:18px">
+        <div class="row"><span class="k">Distinct models</span><span class="v num" data-f="models" data-count="6">6</span></div>
+        <div class="row"><span class="k">Lines written by agents</span><span class="v num" data-f="agentLines" data-count="310">310<small>k</small></span></div>
+        <div class="row"><span class="k">Lines written by you</span><span class="v num" data-f="humanLines" data-count="208">208<small>k</small></span></div>
+      </div>
+      <div class="proof">
+        <b>Proof</b>
+        <code>entire api --to cell "/api/v1/me/sessions?limit=1000" &nbsp;·&nbsp; agent, attributionAgentLines</code>
+        <code data-f="agentNote">The 168 unattributed ran before Entire could tell the harnesses apart.</code>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 WORDS -->
+  <section class="card c-words">
+    <div class="inner">
+      <p class="eyebrow">06 · what you actually typed</p>
+      <p class="big" style="margin-top:auto" data-f="wordHead">You said<br>&ldquo;slop&rdquo; twenty<br>times.</p>
+      <div class="wordlist" id="wordlist"></div>
+      <div class="quote">
+        <p data-f="quote">&ldquo;doublecheck the scraping. DSA actually voted yes for the RTM prop. i feel like you could've missed some&rdquo;</p>
+        <cite data-f="quoteCite">3 Nov · sf-voter-guides · you were right</cite>
+      </div>
+      <div class="proof"><b>Proof</b><code>entire checkpoint explain &lt;id&gt; --transcript &nbsp;·&nbsp; counted over your own turns only</code></div>
+    </div>
+  </section>
+
+  <!-- 7 SKILLS -->
+  <section class="card c-skills">
+    <div class="inner">
+      <p class="eyebrow">07 · what you reached for</p>
+      <p class="big" style="margin-top:auto" data-f="skillHead">You planned<br>219 times.</p>
+      <p class="say" style="margin-top:14px" data-f="skillSub">Your four most-reached-for skills are all about deciding what to build.</p>
+      <div class="skills" id="skills"></div>
+      <div class="proof"><b>Proof</b><code data-f="skillNote">recap.agents[].me.skills[]</code></div>
+    </div>
+  </section>
+
+  <!-- 8 PERSONALITY -->
+  <section class="card c-person">
+    <div class="inner">
+      <p class="eyebrow">08 · your builder personality</p>
+      <p class="eyebrow" style="margin:auto 0 8px;opacity:1">you are</p>
+      <p class="huge" style="font-size:clamp(46px,14.5vw,86px)" data-f="persona" data-html="1">THE<br>PLANNER</p>
+      <div class="stack">
+        <hr class="rule">
+        <p class="say" data-f="personaWhy">You reached for brainstorming 219 times and writing-plans 204 times. Then eleven of your fifty trails never left the planning phase.</p>
+      </div>
+      <div class="proof">
+        <b>How this was decided</b>
+        <code data-f="personaProof">Skill invocation counts plus the phase field on your own trails. No ranking, no percentile, no time-saved estimate.</code>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 SHARE -->
+  <section class="card c-share">
+    <div class="inner">
+      <p class="eyebrow">09 · your 2026, in one card</p>
+      <div class="sharecard" id="sc">
+        <div class="sc-head">
+          <div>
+            <div style="font-family:var(--mono);font-size:9px;letter-spacing:.16em;text-transform:uppercase;opacity:.6">My Coding Agent Unwrapped</div>
+            <div class="big" style="font-size:40px;margin-top:4px">2026</div>
+            <div data-stat="handle" style="font-family:var(--mono);font-size:10px;letter-spacing:.1em;opacity:.55;margin-top:6px">@elizabethsiegle</div>
+          </div>
+          <svg width="22" height="30" viewBox="0 0 34 46" aria-hidden="true"><rect width="34" height="46" fill="#F6F3EC"/><rect x="6" y="6" width="22" height="34" fill="#FF4A17"/></svg>
+        </div>
+        <div class="sc-grid">
+          <div data-stat="tasks"><div class="n num" data-f="scTasks">779</div><div class="l">checkpoints</div></div>
+          <div data-stat="days"><div class="n num" data-f="scDays">81</div><div class="l">active days</div></div>
+          <div data-stat="trails"><div class="n num" data-f="scTrails">50</div><div class="l">trails</div></div>
+          <div data-stat="streak"><div class="n num" data-f="scStreak">14</div><div class="l">day streak</div></div>
+          <div data-stat="repos"><div class="n num" data-f="scRepos">36</div><div class="l">repos</div></div>
+          <div data-stat="hour"><div class="n num" data-f="scHour" data-html="1">4<span style="font-size:.5em">PM</span></div><div class="l">peak hour</div></div>
+        </div>
+        <div style="font-family:var(--mono);font-size:11px;line-height:1.5;opacity:.85" data-stat="title" data-f="scTitle">THE PLANNER · 219 brainstorms, 11 trails still planning</div>
+        <div class="sc-foot"><span>entire.com</span><span class="num">13 May – 10 Nov 2026</span></div>
+      </div>
+      <div class="toggles" id="tg">
+        <label class="tg"><input type="checkbox" id="t-handle" data-t="handle" checked><span>Your handle</span></label>
+        <label class="tg"><input type="checkbox" id="t-tasks" data-t="tasks" checked><span>Tasks run</span></label>
+        <label class="tg"><input type="checkbox" id="t-days" data-t="days" checked><span>Active days</span></label>
+        <label class="tg"><input type="checkbox" id="t-trails" data-t="trails" checked><span>Trails</span></label>
+        <label class="tg"><input type="checkbox" id="t-streak" data-t="streak" checked><span>Longest streak</span></label>
+        <label class="tg"><input type="checkbox" id="t-repos" data-t="repos" checked><span>Repo count</span></label>
+        <label class="tg"><input type="checkbox" id="t-hour" data-t="hour" checked><span>Peak hour</span></label>
+      </div>
+      <p class="say sm" style="margin-top:12px">Repository names, prompts and trail titles never reach the public card. Switch off anything else you would rather not post.</p>
+      <div class="dl">
+        <button class="pri" type="button">Download square</button>
+        <button type="button">Download vertical</button>
+      </div>
+      <p class="say sm" style="margin-top:9px;opacity:.45">Mockup. Export is wired in the real build.</p>
+    </div>
+  </section>
+
+  <!-- 9 META -->
+  <section class="card c-meta">
+    <div class="inner">
+      <p class="eyebrow">10 · how this was made</p>
+      <p class="mid" style="margin-top:auto">Every number came out of the Entire CLI. So did the session that built the page.</p>
+      <div class="ledger">
+        <div><span class="a">Tasks, streaks, hours</span><span class="b">me/activity</span></div>
+        <div><span class="a">Agents, models, lines</span><span class="b">me/sessions</span></div>
+        <div><span class="a">Your own words</span><span class="b">checkpoint --transcript</span></div>
+        <div><span class="a">Trails</span><span class="b">trail list --mine</span></div>
+        <div><span class="a">This page's session</span><span class="b">2aa6b9ac · Opus 5</span></div>
+      </div>
+      <p class="say" style="margin-top:20px">The session that designed this deck is itself a checkpoint in your 2026. It will show up in next year's.</p>
+      <button class="restart" id="again" type="button">Try another handle</button>
+      <p class="foot" data-f="metaFoot">Design mockup · 11 Nov 2026 · figures pulled live from your own account<br>No rankings · no percentiles · no time-saved estimates</p>
+    </div>
+  </section>
+
+</div>
+
+<div id="nav" inert>
+  <button id="prev" type="button" aria-label="Previous card">&#8592;</button>
+  <span id="counter">01 / 11</span>
+  <button id="next" type="button" aria-label="Next card">&#8594;</button>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ================= PROFILES =================
+     LIVE is Lizzie's real account, pulled from the Entire CLI on 11 Nov 2026.
+     SAMPLE is invented and is labelled as such everywhere it appears.
+     In the shipped build this object is what the API response maps onto. */
+  var LIVE={
+    live:true, handle:"elizabethsiegle",
+    hours:[39,9,2,7,0,21,17,42,46,81,205,133,232,43,57,77,424,78,70,38,63,101,100,94],
+    /* checkpoints per month [label, claude, codex, unknown] — one recap call per month */
+    months:[["A",1,0,1],["M",32,0,19],["J",101,0,21],["J",34,0,22],["A",109,0,67],["S",71,48,26],["O",137,76,3],["N",6,8,0]],
+    skills:[["superpowers:brainstorming",219,1],["superpowers:subagent-driven-development",207],
+            ["superpowers:writing-plans",204,1],["superpowers:finishing-a-development-branch",117],
+            ["cloudflare",57],["claude-api",20],["superpowers:executing-plans",16],
+            ["impeccable:impeccable",13],["superpowers:systematic-debugging",10]],
+    words:[["trail",28,1],["work",26],["add",23],["app",22],["config",21],["amazing",20],
+           ["slop",20,1],["fastest",20],["stairs",20],["gate",20],["express",19],["list",19]],
+    trailList:'<a href="https://entire.com/gh/elizabethsiegle/-/trails/29" target="_blank" rel="noopener">#29 make background red</a><br>'+
+              '<a href="https://entire.com/gh/elizabethsiegle/-/trails/45" target="_blank" rel="noopener">#45 change background to green</a><br>'+
+              '<a href="https://entire.com/gh/elizabethsiegle/-/trails/51" target="_blank" rel="noopener">#51 swap the paper background for a soft bay blue</a>',
+    f:{
+      coverHead:"117 sessions",
+      coverLine:"779 checkpoints across 45 repositories.",
+      windowNote:"11 April to 10 November 2026",
+      coverProof:"Counts come from @elizabethsiegle’s Entire recap.",
+      yearHead:"88 days on,<br>126 days off.",
+      yearSub:"Across the 214 days Entire has watched, you built on 88 of them, averaging 8.9 checkpoints each time you turned up.",
+      tasks:"779", repos:"45", tokens:"96.9<small>million</small>",
+      trailHead:"50 trails.<br>26 finished.<br>11 never<br>started.",
+      trailSub:"Three of the eleven stuck in planning are just changing a background colour.",
+      trailCite:"all three · still in planning",
+      tComplete:"26", tBuilding:"13", tPlanning:"11",
+      rhythmHead:"October ate<br>your year.",
+      rhythmSub:"216 checkpoints in 31 days, more than April, May and July combined. Your single biggest day was 9 September: 53 checkpoints, one every eighteen minutes if you never slept.",
+      rhythmNote:"Hours come from the 6-month activity window, the only one with an hour axis, so this chart starts in May while the rest of the deck starts in April.",
+      histLabel:"Checkpoints by hour of day. Peak is 4pm. No checkpoints at 4am.",
+      peakLabel:"4p peak", streak:"10<small>days</small>", peakSession:"2.8<small>hours</small>",
+      nightHead:"One in eight<br>checkpoints<br>landed after<br>10pm.",
+      nightSub:"Your 11pm hour holds 94 of them. Your 4am hour holds none. There is a line and you have found it.",
+      nightPct:"12.7<small>%</small>", midnight:"39", threeAm:"7",
+      agentHead:"In September<br>a second agent<br>turned up.",
+      agentSub:"Codex ran nothing at all until September, then 48 checkpoints, then 76 in October. Claude Code never actually lost the lead: 481 checkpoints to 130 across the whole window.",
+      monthsLabel:"Checkpoints by month split by agent. Claude Code alone from April to August; Codex appears in September and grows through October without overtaking.",
+      models:"6", agentLines:"481<small>ckpt</small>", humanLines:"130<small>ckpt</small>",
+      agentNote:"The faint band is checkpoints from before Entire could name the harness. They belong to no agent and are not guessed at. Bars are bucketed by UTC calendar month and total 782 against the window's 779, because three checkpoints sit on a month boundary.",
+      wordHead:"You said<br>&ldquo;slop&rdquo; twenty<br>times.",
+      quote:"&ldquo;doublecheck the scraping. DSA actually voted yes for the RTM prop. i feel like you could've missed some&rdquo;",
+      quoteCite:"3 Nov · sf-voter-guides · you were right",
+      persona:"THE<br>PLANNER",
+      personaWhy:"You reached for brainstorming 219 times and writing-plans 204 times. Then eleven of your fifty trails never left the planning phase, three of them just changing a background colour. You plan beautifully. Starting is the hard part.",
+      personaProof:"Two independent sources agree: skill invocation counts from your checkpoint record, and the phase field on your own trails. No ranking, no percentile, no time-saved estimate.",
+      skillHead:"You planned<br>219 times.",
+      skillSub:"Your four most-reached-for skills are all about deciding what to build. Cloudflare, at 57, is the first one that actually builds anything.",
+      skillNote:"recap.agents[].me.skills[] — the only endpoint that counts skill invocations.",
+      scTasks:"779", scDays:"88", scTrails:"50", scStreak:"10", scRepos:"45",
+      scHour:'4<span style="font-size:.5em">PM</span>',
+      scTitle:"THE PLANNER · 219 brainstorms, 11 trails still planning",
+      metaFoot:"Design mockup · 11 Nov 2026 · figures pulled live from your own account<br>No rankings · no percentiles · no time-saved estimates"
+    }
+  };
+
+  var SAMPLE={
+    live:false, handle:"yourhandle",
+    hours:[4,1,0,0,0,2,11,34,62,118,141,96,54,88,131,127,109,74,40,22,31,48,37,16],
+    months:[["A",6,0,2],["M",21,0,5],["J",48,4,3],["J",63,9,1],["A",37,6,0],["S",52,11,0],["O",71,18,0],["N",24,8,0]],
+    skills:[["your-top-skill",88,1],["your-second-skill",61],["your-third-skill",44],
+            ["your-fourth-skill",30],["your-fifth-skill",22],["your-sixth-skill",9]],
+    words:[["fix",41,1],["test",33],["why",29],["again",27],["actually",24],["revert",22],
+           ["wait",19,1],["deploy",18],["branch",17],["migration",15],["flaky",14],["rebase",12]],
+    trailList:"Sample trails are not linked, because they are not real.",
+    f:{
+      coverHead:"305 checkpoints",
+      coverLine:"63 active days across 11 repositories.",
+      windowNote:"2026 sample recap",
+      coverProof:"This example uses fictional activity.",
+      yearHead:"You worked<br>63 days out<br>of 87.",
+      yearSub:"Sample figure. Your real card counts only the days Entire holds a record for, and says so.",
+      tasks:"305", repos:"11", tokens:"1.9<small>billion</small>",
+      trailHead:"18 trails.<br>9 finished.<br>5 never<br>started.",
+      trailSub:"Your own deck names the trails you abandoned and links straight to them.",
+      trailCite:"sample · not linked",
+      tComplete:"9", tBuilding:"4", tPlanning:"5",
+      rhythmHead:"March ate<br>your year.",
+      rhythmSub:"Sample rhythm. The real card names your busiest month, your busiest single day, and how many checkpoints landed on it.",
+      rhythmNote:"A checkpoint is one save inside a task, so a busy month can out-count the annual task total. Sample figures.",
+      histLabel:"Sample checkpoints by hour of day. Peak is 10am.",
+      peakLabel:"10a peak", streak:"9<small>days</small>", peakSession:"1.6<small>hours</small>",
+      nightHead:"One in twenty<br>checkpoints<br>landed after<br>10pm.",
+      nightSub:"Sample figure. The real card finds the hour you quit and the hour you never reach.",
+      nightPct:"5.1<small>%</small>", midnight:"16", threeAm:"0",
+      agentHead:"You stayed<br>loyal all<br>year.",
+      agentSub:"Sample split. The real card tracks your agent mix month by month and tells you if and when it flipped.",
+      monthsLabel:"Sample checkpoints by month split by agent.",
+      models:"3", agentLines:"96<small>k</small>", humanLines:"71<small>k</small>",
+      agentNote:"Sample data. No real sessions were read to produce this card.",
+      wordHead:"You said<br>&ldquo;fix&rdquo; forty-one<br>times.",
+      quote:"Your own card quotes a real prompt you wrote, with the date and repo beside it.",
+      quoteCite:"sample · no prompt was read",
+      persona:"THE<br>SAMPLE<br>BUILDER",
+      personaWhy:"Sample personality. The real one is drawn from the skills you reach for, your trail phases, your hours and your completion rate, and it names which of those decided it.",
+      personaProof:"Nothing here was derived from a real account.",
+      skillHead:"Your top skill,<br>eighty-eight<br>times.",
+      skillSub:"Sample skills. The real card ranks the skills you actually invoked and says what that pattern means about how you work.",
+      skillNote:"Sample data. No real checkpoint record was read.",
+      scTasks:"305", scDays:"63", scTrails:"18", scStreak:"9", scRepos:"11",
+      scHour:'10<span style="font-size:.5em">AM</span>',
+      scTitle:"SAMPLE DATA · not a real account",
+      metaFoot:"Sample deck · 11 Nov 2026 · no real account was read<br>No rankings · no percentiles · no time-saved estimates"
+    }
+  };
+
+  /* ---- topographic contour wash, drawn once ---- */
+  try{
+    var S=620,c=document.createElement("canvas");c.width=c.height=S;
+    var x=c.getContext("2d");x.lineWidth=1;
+    function noise(a,b){return Math.sin(a*0.013)*Math.cos(b*0.011)+Math.sin((a+b)*0.0071)*0.7;}
+    for(var k=0;k<13;k++){
+      x.strokeStyle="rgba(255,255,255,"+(k%4===0?0.17:0.085)+")";
+      x.beginPath();
+      for(var px=-40;px<=S+40;px+=4){
+        var py=S/2+noise(px,k*74)*74+k*46-290; py=((py%S)+S)%S;
+        if(px===-40)x.moveTo(px,py);else x.lineTo(px,py);
+      }
+      x.stroke();
+    }
+    document.documentElement.style.setProperty("--topo","url("+c.toDataURL("image/png")+")");
+  }catch(e){}
+
+  var deck=document.getElementById("deck"),
+      cards=Array.prototype.slice.call(deck.querySelectorAll(".card")),
+      bar=document.getElementById("bar"), counter=document.getElementById("counter"),
+      prev=document.getElementById("prev"), next=document.getElementById("next"),
+      gate=document.getElementById("gate"), input=document.getElementById("handle"),
+      stamp=document.getElementById("samp"), at=0, current=LIVE;
+
+  cards.forEach(function(){bar.appendChild(document.createElement("i"))});
+  var segs=Array.prototype.slice.call(bar.children);
+  function pad(n){return (n<10?"0":"")+n}
+
+  /* ---- fill the deck from a profile ---- */
+  function render(p){
+    current=p;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-f]"),function(el){
+      var key=el.dataset.f, val=p.f[key];
+      if(val===undefined)return;
+      if(el.dataset.attr){el.setAttribute(el.dataset.attr,val);return;}
+      el.innerHTML=val;
+      if(el.dataset.count!==undefined){
+        var plain=String(val).replace(/<[^>]*>/g,"").replace(/[^0-9.]/g,"");
+        if(plain)el.dataset.count=plain;
+      }
+    });
+
+    var tl=document.querySelector('[data-f="trailList"]');
+    if(tl)tl.innerHTML=p.trailList;
+
+    var h=document.getElementById("hist"); h.innerHTML="";
+    var mx=Math.max.apply(null,p.hours);
+    p.hours.forEach(function(v,i){
+      var b=document.createElement("i");
+      b.style.height=Math.max(2,Math.round(v/mx*108))+"px";
+      b.style.animationDelay=(0.3+i*0.022)+"s";
+      if(v===mx)b.className="peak"; else if(i>=22||i<5)b.className="owl";
+      b.title=(i%12===0?12:i%12)+(i<12?"am":"pm")+" · "+v;
+      h.appendChild(b);
+    });
+
+    var mo=document.getElementById("months"), ax=document.getElementById("monthax");
+    mo.innerHTML=""; ax.innerHTML="";
+    var mmax=Math.max.apply(null,p.months.map(function(m){return m[1]+m[2]+(m[3]||0)}));
+    p.months.forEach(function(m,i){
+      var col=document.createElement("div"); col.className="mo";
+      col.style.animationDelay=(0.3+i*0.07)+"s";
+      var total=m[1]+m[2]+(m[3]||0), hpx=Math.max(2,Math.round(total/mmax*132));
+      [["un",m[3]||0],["cx",m[2]],["cc",m[1]]].forEach(function(pair){
+        if(!pair[1])return;
+        var seg=document.createElement("span");
+        seg.className="seg "+pair[0];
+        seg.style.height=Math.round(hpx*pair[1]/total)+"px";
+        col.appendChild(seg);
+      });
+      col.title=m[0]+" · Claude Code "+m[1]+" · Codex "+m[2]+" · unattributed "+(m[3]||0);
+      mo.appendChild(col);
+      var lab=document.createElement("span"); lab.textContent=m[0]; ax.appendChild(lab);
+    });
+
+    var sk=document.getElementById("skills"); sk.innerHTML="";
+    var skmax=Math.max.apply(null,p.skills.map(function(s){return s[1]}));
+    p.skills.forEach(function(s,i){
+      var row=document.createElement("div");
+      row.className="skrow"+(s[2]?" hot":"");
+      row.style.animationDelay=(0.3+i*0.055)+"s";
+      var top=document.createElement("div"); top.className="sktop";
+      var nm=document.createElement("span"); nm.className="skname"; nm.textContent=s[0];
+      var n=document.createElement("span"); n.className="skn"; n.textContent=s[1];
+      top.appendChild(nm); top.appendChild(n);
+      var bar=document.createElement("span"); bar.className="skbar";
+      bar.style.width=Math.max(3,Math.round(s[1]/skmax*100))+"%";
+      row.appendChild(top); row.appendChild(bar);
+      sk.appendChild(row);
+    });
+
+    var wl=document.getElementById("wordlist"); wl.innerHTML="";
+    p.words.forEach(function(w,i){
+      var b=document.createElement("b");
+      if(w[2])b.className="hot";
+      b.innerHTML=w[0]+"<sup>"+w[1]+"</sup>";
+      b.style.animationDelay=(0.34+i*0.045)+"s";
+      wl.appendChild(b);
+    });
+
+    var hd=document.querySelector('#sc [data-stat="handle"]');
+    if(hd)hd.textContent="@"+p.handle;
+
+    stamp.textContent = p.live ? "@"+p.handle : "Sample data";
+    stamp.classList.toggle("sample",!p.live);
+  }
+
+  /* ---- count-up, replayed when a card becomes active ---- */
+  function countUp(el){
+    var target=parseFloat(el.dataset.count), dec=parseInt(el.dataset.dec||"0",10);
+    if(isNaN(target))return;
+    var small=el.querySelector("small"), suffix=small?small.outerHTML:"";
+    var t0=null, dur=820;
+    function frame(ts){
+      if(t0===null)t0=ts;
+      var pr=Math.min(1,(ts-t0)/dur), e=1-Math.pow(1-pr,3);
+      el.innerHTML=(target*e).toFixed(dec)+suffix;
+      if(pr<1)requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function activate(i){
+    cards.forEach(function(card,j){
+      if(j!==i){card.classList.remove("live");return;}
+      if(!reduce){card.classList.remove("live");void card.offsetWidth;}
+      card.classList.add("live");
+      if(!reduce){
+        Array.prototype.forEach.call(card.querySelectorAll("[data-count]"),function(el,k){
+          setTimeout(function(){countUp(el)},300+k*80);
+        });
+      }
+    });
+  }
+  function paint(){
+    segs.forEach(function(s,i){s.className=i<at?"done":(i===at?"on":"")});
+    counter.textContent=pad(at+1)+" / "+pad(cards.length);
+    prev.disabled=at===0; next.disabled=at===cards.length-1;
+  }
+  function go(i){
+    var n=Math.max(0,Math.min(cards.length-1,i));
+    if(n===at)return;
+    at=n; deck.scrollTo({left:at*deck.clientWidth,behavior:reduce?"auto":"smooth"});
+    paint(); activate(at);
+  }
+  prev.addEventListener("click",function(){go(at-1)});
+  next.addEventListener("click",function(){go(at+1)});
+  document.addEventListener("keydown",function(e){
+    if(gate.hidden===false)return;
+    if(e.key==="ArrowRight"){e.preventDefault();go(at+1)}
+    if(e.key==="ArrowLeft"){e.preventDefault();go(at-1)}
+  });
+  var tick;
+  deck.addEventListener("scroll",function(){
+    clearTimeout(tick);
+    tick=setTimeout(function(){
+      var i=Math.round(deck.scrollLeft/deck.clientWidth);
+      if(i!==at){at=i;paint();activate(at);}
+    },80);
+  },{passive:true});
+  window.addEventListener("resize",function(){deck.scrollLeft=at*deck.clientWidth});
+
+  /* ---- the register ---- */
+  var nav=document.getElementById("nav");
+  function openDeck(handle){
+    var h=(handle||"").trim().replace(/^@+/,"").toLowerCase();
+    var p;
+    if(h===LIVE.handle){ p=LIVE; }
+    else { p=Object.create(SAMPLE); p.f=SAMPLE.f; p.handle = h || SAMPLE.handle; }
+    render(p);
+    try{ localStorage.setItem("cau.handle",h); }catch(e){}
+    function reveal(){
+      gate.hidden=true; gate.classList.remove("leaving");
+      deck.inert=false; nav.inert=false;
+      deck.scrollTo({left:0,behavior:"instant"}); at=0; paint(); activate(0);
+      deck.querySelector(".cover-head").focus({preventScroll:true});
+    }
+    if(reduce){ reveal(); }
+    else{
+      gate.classList.add("leaving");
+      setTimeout(reveal,330);
+    }
+  }
+  document.getElementById("handle-form").addEventListener("submit",function(event){
+    event.preventDefault(); openDeck(input.value);
+  });
+  document.getElementById("try").addEventListener("click",function(){
+    input.value=LIVE.handle; openDeck(LIVE.handle);
+  });
+  document.getElementById("again").addEventListener("click",function(){
+    deck.inert=true; nav.inert=true;
+    gate.hidden=false; gate.classList.remove("leaving");
+    input.value=""; input.focus();
+  });
+  try{
+    var saved=localStorage.getItem("cau.handle");
+    if(saved)input.value=saved;
+  }catch(e){}
+
+  document.body.classList.add("anim");
+  render(LIVE);
+  paint();
+})();
+</script>
+</html>

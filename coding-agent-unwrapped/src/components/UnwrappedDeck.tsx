@@ -81,14 +81,7 @@ function WaitingMark() {
   return <span aria-hidden="true" className="trail-mark-turn size-2.5 shrink-0 bg-blaze" />
 }
 
-/**
- * What the deck says while it waits.
- *
- * Three stages, because one message cannot be honest for the whole range. "Loading your year"
- * is true immediately and a lie after ten seconds; "still computing" is reassuring at ten
- * seconds and a worry at zero. The last stage names the actual work, so somebody watching a
- * slow one can see it is fourteen reads rather than one that hung.
- */
+/** Slow requests get more context while the deck keeps its place on screen. */
 export function WaitingNote() {
   const [waited, setWaited] = useState(0)
 
@@ -105,15 +98,11 @@ export function WaitingNote() {
     <div
       role="status"
       data-testid="unwrapped-waiting"
-      className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-note text-muted"
+      className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-body text-muted"
     >
       <WaitingMark />
-      <span>{waited === 0 ? "Loading your year" : "Beep, boop, still computing\u2026"}</span>
-      {waited === 2 ? (
-        <span className="text-muted/70">
-          Fourteen reads: the year, one per month, and the hours.
-        </span>
-      ) : null}
+      <span>{waited === 0 ? "Loading your year" : "Waiting for your Entire recap…"}</span>
+      {waited === 2 ? <span>The recap includes monthly totals and activity by hour.</span> : null}
     </div>
   )
 }
@@ -122,7 +111,7 @@ export function WaitingNote() {
  * The deck's own geometry while its reads are in flight.
  *
  * The fallback used to be a single line of text, so the page went from one sentence to a full
- * deck: progress rail, counter, a card surface with a 32rem floor and two navigation buttons,
+ * deck: progress rail, counter, a card surface and two navigation buttons,
  * all appearing at once and shoving the layout. This holds that shape from the first paint, and
  * the body carries a muted block rather than pretending to be a card that is already readable.
  *
@@ -131,7 +120,7 @@ export function WaitingNote() {
  */
 export function UnwrappedDeckSkeleton() {
   return (
-    <div className="flex h-full min-h-[32rem] flex-col gap-4" data-testid="unwrapped-skeleton">
+    <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="unwrapped-skeleton">
       <div className="flex items-center gap-4">
         <ol className="flex flex-1 gap-1" aria-label="Progress">
           {CARD_ORDER.map((card) => (
@@ -264,7 +253,7 @@ export function UnwrappedDeck({ profile }: { profile: UnwrappedProfile }) {
   }
 
   return (
-    <div className="flex h-full min-h-[32rem] flex-col gap-4" data-testid="unwrapped-deck">
+    <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="unwrapped-deck">
       <div className="flex items-center gap-4">
         <ol className="flex flex-1 gap-1" aria-label="Progress">
           {CARD_ORDER.map((card, i) => (

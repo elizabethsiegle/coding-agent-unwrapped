@@ -61,6 +61,7 @@ function MarkGlyph({ mark, colour }: { mark: RouteMark; colour: RouteColour }) {
  */
 export function CardFrame({
   label,
+  heading = label,
   index,
   mark,
   colour,
@@ -68,7 +69,8 @@ export function CardFrame({
   proof,
 }: {
   label: string
-  index: number
+  heading?: string
+  index?: number
   mark: RouteMark
   colour: RouteColour
   children: ReactNode
@@ -81,7 +83,7 @@ export function CardFrame({
     >
       {/* A sign has an edge you can see from the lift. The card used to be a hairline the same
           value as the page, which left it reading as a vague lighter rectangle. */}
-      <article className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto border border-default bg-raised p-5 sm:px-9 sm:py-7">
+      <article className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto border border-default bg-raised p-5 sm:px-9 sm:py-7 [@media(max-height:38rem)]:gap-3 [@media(max-height:38rem)]:p-4">
         {/*
           The signpost. It was a tracked-out all-caps eyebrow with the card number and name
           joined by a middle dot, and the year set the same way on the right: two identical
@@ -94,9 +96,11 @@ export function CardFrame({
         */}
         <header className="flex items-baseline gap-2.5 border-b border-subtle pb-2.5">
           <MarkGlyph mark={mark} colour={colour} />
-          <span className="font-mono text-legend text-muted tabular-nums">{pad2(index)}</span>
+          {index !== undefined ? (
+            <span className="font-mono text-legend text-muted tabular-nums">{pad2(index)}</span>
+          ) : null}
           <h2 className="font-sign text-lede leading-none font-600 tracking-tight text-default">
-            {label}
+            {heading}
           </h2>
         </header>
 

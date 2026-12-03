@@ -195,7 +195,7 @@ describe("UnwrappedDeckSkeleton", () => {
     // a 32rem card surface and two buttons the moment the last read landed.
     render(<UnwrappedDeckSkeleton />)
     const shell = screen.getByTestId("unwrapped-skeleton")
-    expect(shell).toHaveClass("min-h-[32rem]")
+    expect(shell).toHaveClass("flex-1", "min-h-0")
     expect(screen.getByLabelText("Progress").children).toHaveLength(CARD_ORDER.length)
     expect(screen.getByRole("button", { name: /previous card/i })).toBeDisabled()
     expect(screen.getByRole("button", { name: /next card/i })).toBeDisabled()

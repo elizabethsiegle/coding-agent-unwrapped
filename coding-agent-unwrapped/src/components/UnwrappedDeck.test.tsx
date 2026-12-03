@@ -23,21 +23,21 @@ describe("the waiting note", () => {
   it("says it is loading at first, and does not jump straight to apologising", () => {
     render(<UnwrappedDeckSkeleton />)
     expect(screen.getByRole("status")).toHaveTextContent("Loading your year")
-    expect(screen.queryByText(/Beep, boop/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Waiting for your Entire recap/)).not.toBeInTheDocument()
   })
 
   it("admits it is still going once the read has taken a few seconds", () => {
     render(<UnwrappedDeckSkeleton />)
     wait(4000)
-    expect(screen.getByRole("status")).toHaveTextContent("Beep, boop, still computing")
+    expect(screen.getByRole("status")).toHaveTextContent("Waiting for your Entire recap")
   })
 
   it("names the work when it has taken long enough to look stuck", () => {
     render(<UnwrappedDeckSkeleton />)
     wait(12_000)
-    expect(screen.getByRole("status")).toHaveTextContent("Fourteen reads")
+    expect(screen.getByRole("status")).toHaveTextContent("monthly totals and activity by hour")
     // Still the same message beside it: the extra line explains, it does not replace.
-    expect(screen.getByRole("status")).toHaveTextContent("Beep, boop, still computing")
+    expect(screen.getByRole("status")).toHaveTextContent("Waiting for your Entire recap")
   })
 
   it("holds the deck's shape from the first paint, so nothing shoves when the cards arrive", () => {
