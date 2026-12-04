@@ -1,0 +1,38 @@
+name: Sync with Entire
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '3-59/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: sync-entire
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'elizabethsiegle/coding-agent-unwrapped' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: repository-sync
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }}
+      - uses: entireio/setup-entire@582928eebdf6f44f2e8239dd170c82fdbac88dbd # v1.0.1
+        with:
+          service-account: svc_01M8Z75BSQ7XD8MZSQ7W20PDM4
+          version: v0.13.6
+      - name: Sync main and session checkpoints
+        run: |
+          git remote add entire entire://aws-us-east-2.entire.io/et/trails-showcase/coding-agent-unwrapped
+          python3 scripts/sync-repos.py origin entire
