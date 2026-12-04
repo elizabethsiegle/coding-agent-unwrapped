@@ -148,7 +148,7 @@ If both copies of a ref have independent commits, the workflow reports the confl
 
 ## Entire Brain
 
-In a fresh clone of the native Entire repo, run `entire brain setup` to index the code, docs and recorded sessions. Run `entire brain connect` to sync project memories with the private Entire repo.
+Install the plugin once with `entire plugin install brain`. In a clone of the native Entire repo, run `entire brain setup` to index the code, docs and recorded sessions locally. Run `entire brain connect` to sync project memories with the private Entire repo.
 
 Use `entire brain recall "Why are session checkpoints public?"` to retrieve the sharing decision, or `entire brain inspect code ShareComposer` to find the component that exports a card.
 
