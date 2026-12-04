@@ -141,8 +141,11 @@ credential to rotate.
 ## Running it
 
 ```sh
-npm install
+entire repo clone /et/trails-showcase/coding-agent-unwrapped
+cd coding-agent-unwrapped
+npm ci
 cp .dev.vars.example .dev.vars    # ENTIRE_CLIENT_ID, or ENTIRE_TOKEN, or both
+npm run build
 npx wrangler dev                  # Worker + built assets on :8787
 ```
 
@@ -187,4 +190,4 @@ src/data/apiTypes.ts  the slice of the API this deck reads, written from live re
 src/styles.css        design tokens: the piste-map layer, light and dark
 ```
 
-Upstream lives in the Entire monorepo on `lizzie/coding-agent-unwrapped`.
+Open [the standalone recap](sessions-unwrapped/entire-unwrapped.html) in a browser to view the recorded deck. After editing the shared card artwork or footer, run `node scripts/sync-demo.mjs` to update the HTML. The [designs and implementation plan](sessions-unwrapped/docs/superpowers/) live alongside it.

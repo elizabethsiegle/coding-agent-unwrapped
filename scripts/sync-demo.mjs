@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url"
 import { build } from "vite"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
-const page = new URL("../../sessions-unwrapped/entire-unwrapped.html", import.meta.url)
+const page = new URL("../sessions-unwrapped/entire-unwrapped.html", import.meta.url)
 const entry = fileURLToPath(new URL("./demo-entry.ts", import.meta.url))
 const result = await build({
   configFile: false,
