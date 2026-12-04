@@ -1,0 +1,36 @@
+{
+  "sessions": 42,
+  "turns": 87,
+  "excerpts": 30,
+  "since": "2026-08-18",
+  "until": "2026-11-10",
+  "words": [
+    {
+      "term": "commit and push",
+      "count": 15,
+      "sessions": 10
+    },
+    {
+      "term": "check",
+      "count": 7,
+      "sessions": 7
+    },
+    {
+      "term": "blog post",
+      "count": 7,
+      "sessions": 5
+    },
+    {
+      "term": "cloudflare workers",
+      "count": 4,
+      "sessions": 4
+    },
+    {
+      "term": "edit",
+      "count": 3,
+      "sessions": 3
+    }
+  ],
+  "observation": "You often pair instructions like commit and push in requests.",
+  "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+}

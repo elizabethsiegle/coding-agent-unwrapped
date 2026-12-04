@@ -2,6 +2,10 @@ import type { AgentStory } from "@/data/unwrappedAgents"
 import { UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 import { getAgent } from "@/lib/agents"
 
+import { RecapPoster, usePosterShape } from "../RecapPoster"
+import { EXPORT_SIZES } from "../recapArtwork"
+import { buildSharePayload, composeCard, defaultFields } from "../shareFields"
+
 import { CardFrame, type UnwrappedCardProps } from "./CardFrame"
 
 /**
@@ -22,7 +26,9 @@ function agentLine(namedAgents: string[], story: AgentStory): string {
 }
 
 export function CoverCard({ profile }: UnwrappedCardProps) {
-  const { totals, story, namedAgents, isEmpty, windowLabel } = profile
+  const { story, namedAgents, isEmpty } = profile
+  const shape = usePosterShape()
+  const card = composeCard(buildSharePayload(profile, defaultFields()))
 
   return (
     <CardFrame
@@ -42,43 +48,9 @@ export function CoverCard({ profile }: UnwrappedCardProps) {
           <p className="cover-count">No tracked checkpoints yet.</p>
         </div>
       ) : (
-        <div className="grid items-center gap-4 sm:grid-cols-2 sm:gap-10">
-          <div className="cover-entry">
-            <img
-              className="cover-marmot"
-              src="/trail-marmot.webp"
-              alt=""
-              width="360"
-              height="270"
-            />
-            <h3 className="cover-count">
-              {totals.sessions.toLocaleString("en")}{" "}
-              {totals.sessions === 1 ? "session" : "sessions"}
-            </h3>
-            <p className="mt-2 text-body text-muted">{windowLabel}</p>
-          </div>
-          <div>
-            <dl className="divide-y divide-default border-y border-default">
-              <div className="flex items-baseline justify-between gap-4 py-1.5 sm:py-2.5">
-                <dt className="text-body text-muted">Checkpoints</dt>
-                <dd className="text-lg font-semibold tabular-nums">
-                  {totals.checkpoints.toLocaleString("en")}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4 py-1.5 sm:py-2.5">
-                <dt className="text-body text-muted">Repositories</dt>
-                <dd className="text-lg font-semibold tabular-nums">
-                  {totals.repos.toLocaleString("en")}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4 py-1.5 sm:py-2.5">
-                <dt className="text-body text-muted">Agents</dt>
-                <dd className="text-right text-body font-medium [overflow-wrap:anywhere]">
-                  {agentLine(namedAgents, story)}
-                </dd>
-              </div>
-            </dl>
-          </div>
+        <div className="cover-poster">
+          <RecapPoster card={card} size={EXPORT_SIZES[shape]} />
+          <p className="mt-2 text-body text-muted">Agents · {agentLine(namedAgents, story)}</p>
         </div>
       )}
     </CardFrame>

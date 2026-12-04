@@ -49,9 +49,10 @@ OAuth 2.0 authorization code with PKCE against the Entire login server, discover
 | `GET /auth/callback` | Validates `state` (single use), exchanges the code, creates a session |
 | `GET /auth/logout`   | Deletes the session and clears the cookie                             |
 | `GET /api/me`        | `{handle, signInAvailable}` for the current visitor                   |
+| `POST /api/words`    | Analyzes the signed-in visitor’s prompt vocabulary                    |
 
 Scope is `openid profile offline_access` and nothing more. `entire:repo-access` and
-`entire:ops-access` are deliberately not requested: this deck reads two aggregate endpoints.
+`entire:ops-access` are deliberately not requested: the deck uses the visitor’s own recap, activity and session reads.
 
 **Tokens never reach the browser.** They are written to KV under an opaque session id, and the
 browser carries only that id in an `HttpOnly; Secure; SameSite=Lax` cookie. A token in
@@ -109,13 +110,7 @@ The token stays on the server: it is a Worker secret, never a `var`, and no resp
 it. The owner's name comes from `/userinfo` rather than configuration, so the name on the deck
 cannot drift from the credential being spent.
 
-**Two reads are refused in owner mode.** `/api/sessions` and `/api/trails` answer `403
-visitor_only` when the credential in play is the shared `ENTIRE_TOKEN`. Every card is an
-aggregate, so a shared token showing counts is the trade the section above describes. A session
-row is not an aggregate: it names its repository and carries the prompt that started it, and a
-trail row carries its title. No card reads either route today, so the guard protects routes
-nothing calls. It is left in because the day something does call them is not the day to
-remember this.
+Personal session, trail and word-analysis routes require a visitor's own credential. Owner mode can display the recorded vocabulary for the featured account.
 
 ## Ten cards, not twelve
 
@@ -155,7 +150,7 @@ npx wrangler dev                  # Worker + built assets on :8787
 one shell and `npm run dev` in another; Vite proxies `/api` to the Worker.
 
 ```sh
-npm test          # 281 tests, jsdom
+npm test          # app and Worker tests
 npm run typecheck # app and Worker, separately
 npm run build     # typecheck, then Vite build to dist/
 npm run deploy    # build, then wrangler deploy
@@ -167,30 +162,15 @@ Their own figures, and nobody else's: checkpoint and session counts, repository 
 totals, active and idle days, per-agent monthly counts, skill names and counts, and the hours
 of day they work.
 
-The deck reads `/me/recap` and `/me/activity`, which carry aggregates and nothing else. No
-repository name, prompt text or trail title reaches either one.
+Rhythm shows monthly checkpoints from the recap calendar and hourly contributions from the activity feed. Each view labels its date range and unit. Selecting a bar reveals the exact count.
+
+On Words, signed-in visitors can select **Analyze my words**. The Worker reads up to 1,000 available personal session prompt excerpts in the recap year and counts repeated words and phrases. Workers AI receives those terms and their frequencies, selects expressions and describes a writing habit. Each frequency comes from the original count. The card includes its sample size and dates. The featured account also has a recorded analysis from local user messages and Entire excerpts.
 
 ## Sharing
 
-Every card carries a **Share** control in the deck's top bar, which jumps to the share card
-from wherever you are. Sharing used to live only on card 09, so sending your year meant finding
-it first.
+**Share this card** opens a PNG preview of the current slide, including the selected Rhythm view. Download the PNG, copy it to the clipboard, or share it through the system share sheet where supported. Closing the preview returns to the same slide.
 
-The composer picks a shape once, square or vertical, and then offers whichever ways out this
-browser actually has:
-
-- **Share** hands the PNG straight to the system share sheet, so on a phone it is one tap into
-  a message or a post with no file to find afterwards. Offered only where `navigator.canShare`
-  says it will take a file, asked with a real file rather than assumed from `share` existing.
-- **Copy image** writes the PNG to the clipboard, which is how a desktop posts it.
-- **Download** is always there, because every browser has it.
-
-Dismissing the share sheet rejects with `AbortError`; that is somebody changing their mind, and
-it is not reported as a failure.
-
-What can reach an image is unchanged and still bounded in `shareFields.ts`: counts, dates, the
-handle and a fixed persona title. Repository names, trail titles, prompt text and skill names
-have no path into an export, whatever the toggles say.
+On the Share card, choose wide (1200 × 630), square (1080 × 1080) or vertical (1080 × 1920) for the annual poster. The field switches control the annual poster. Individual slide images use the displayed figures, labels and selected words.
 
 ## Layout
 
@@ -200,7 +180,7 @@ worker/index.ts       the allowlisted proxy; spends a visitor's token only on th
 src/data/session.ts   who is signed in
 src/App.tsx           the router: landing page or deck
 src/components/ShareComposer.tsx   the composed image, its toggles, and the ways out of it
-src/components/shareFields.ts      the export boundary: what may reach an image at all
+src/components/shareFields.ts      the fields available to the annual poster
 src/components/       the landing page, the deck, the ten cards, the share composer
 src/data/             derivations, ported from the monorepo with their tests
 src/data/apiTypes.ts  the slice of the API this deck reads, written from live responses

@@ -1,3 +1,4 @@
+import { nightHighlight } from "../recapHighlights"
 import { CardFrame, Headline, Sub, hourLabel, type UnwrappedCardProps } from "./CardFrame"
 
 export function NightCard({ profile }: UnwrappedCardProps) {
@@ -8,8 +9,7 @@ export function NightCard({ profile }: UnwrappedCardProps) {
   // and a read that never came back. Both leave the card silent; only one is about the person.
   const noHours = hours.isEmpty
   const pct = Math.round(hours.lateShare * 100)
-  // Only state a ratio the reader can hold in their head, and only when it is a whole-ish one.
-  const ratio = hours.lateShare >= 0.05 ? Math.round(1 / hours.lateShare) : null
+  const highlight = nightHighlight(hours.hours, profile.hoursWindowLabel, profile.timezone)
 
   return (
     <CardFrame
@@ -30,7 +30,7 @@ export function NightCard({ profile }: UnwrappedCardProps) {
           ? "Your hours didn't load."
           : noHours
             ? "No hours to read yet."
-            : `${pct}% of your tracked activity lands after 10pm.`}
+            : (highlight?.headline ?? `${pct}% of your contributions landed on the night shift.`)}
       </Headline>
 
       <Sub>
@@ -38,9 +38,8 @@ export function NightCard({ profile }: UnwrappedCardProps) {
           ? "This card reads one endpoint, and that endpoint did not answer. Reload to try again."
           : noHours
             ? "/me/activity returned no hour rows for this window, so this card makes no claim about when you work. A zero here would be a measurement nobody took."
-            : ratio === null
-              ? "That is a thin slice of the day, measured against every hour row in the window."
-              : `About one hour row in ${ratio} lands in that band, counted against every hour row in the window.`}
+            : (highlight?.detail ??
+              `The night shift runs from 22:00 to 04:59 in ${profile.timezone}. Measured over ${profile.hoursWindowLabel}.`)}
       </Sub>
 
       {noHours ? null : (

@@ -1,3 +1,4 @@
+import { planningMatchup } from "../recapHighlights"
 import { CardFrame, Headline, Sub, type UnwrappedCardProps } from "./CardFrame"
 
 const SHOWN = 5
@@ -8,6 +9,7 @@ function bareName(skill: string): string {
 }
 
 export function SkillsCard({ profile }: UnwrappedCardProps) {
+  const matchup = planningMatchup(profile.skills)
   const ranked = profile.skills.slice(0, SHOWN)
   const top = ranked[0]
   const last = ranked[ranked.length - 1]
@@ -26,17 +28,19 @@ export function SkillsCard({ profile }: UnwrappedCardProps) {
       }
     >
       <Headline>
-        {top === undefined
-          ? "No skills recorded yet."
-          : `You reached for ${bareName(top.skill)} ${top.count} times.`}
+        {matchup?.headline ??
+          (top === undefined
+            ? "No skills recorded yet."
+            : `You reached for ${bareName(top.skill)} ${top.count} times.`)}
       </Headline>
 
       <Sub>
-        {top === undefined || last === undefined
-          ? "Skills show up here once an agent records one against a checkpoint."
-          : ranked.length === 1
-            ? `That is the only skill recorded against your checkpoints so far.`
-            : `Your top ${ranked.length} run from ${bareName(top.skill)} at ${top.count} down to ${bareName(last.skill)} at ${last.count}.`}
+        {matchup?.detail ??
+          (top === undefined || last === undefined
+            ? "Skills show up here once an agent records one against a checkpoint."
+            : ranked.length === 1
+              ? `That is the only skill recorded against your checkpoints so far.`
+              : `Your top ${ranked.length} run from ${bareName(top.skill)} at ${top.count} down to ${bareName(last.skill)} at ${last.count}.`)}
       </Sub>
 
       {ranked.length > 0 ? (

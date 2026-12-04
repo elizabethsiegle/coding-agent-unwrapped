@@ -7,6 +7,7 @@ import { unwrappedWindowQueryOptions, type RecapResponse } from "@/data/unwrappe
 import { UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 
 import { ColophonCard, CoverCard, ShareCard } from "./cards"
+import * as cardSharing from "./shareCurrentCard"
 import { CARD_ORDER, UnwrappedDeck, UnwrappedDeckSkeleton } from "./UnwrappedDeck"
 
 /** Any handle: these assert on key shape and read plumbing, not on whose year it is. */
@@ -45,6 +46,24 @@ describe("UnwrappedDeck", () => {
     render(<UnwrappedDeck profile={referenceProfile} />)
     await userEvent.click(screen.getByRole("button", { name: /next card/i }))
     expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("02 / 10")
+  })
+
+  it("shares the active rhythm chart and keeps the reader on that card", () => {
+    const share = vi.spyOn(cardSharing, "shareCurrentCard").mockImplementation(() => {})
+    try {
+      render(<UnwrappedDeck profile={referenceProfile} />)
+      const next = screen.getByRole("button", { name: /next card/i })
+      fireEvent.click(next)
+      fireEvent.click(next)
+      fireEvent.click(screen.getByRole("button", { name: "By hour" }))
+      fireEvent.click(screen.getByRole("button", { name: "Share this card" }))
+      const rhythm = screen.getByRole("region", { name: "Rhythm" })
+      expect(share).toHaveBeenCalledWith(rhythm, "Rhythm", referenceProfile.windowLabel)
+      expect(rhythm).toHaveTextContent("Contributions by hour")
+      expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("03 / 10")
+    } finally {
+      share.mockRestore()
+    }
   })
 
   it("goes back, and disables previous on the first card and next on the last", async () => {
@@ -180,8 +199,9 @@ describe("the year the deck queries", () => {
       // and so does the preview, which is the stamp that ends up burnt into the exported file.
       const share = render(<ShareCard profile={referenceProfile} />).container.textContent ?? ""
       expect(share).toContain(`Unwrapped ${queriedYear}`)
-      expect(render(<ColophonCard profile={referenceProfile} />).container.textContent).toContain(
-        `in your ${queriedYear}`,
+      const colophon = render(<ColophonCard profile={referenceProfile} />).container
+      expect(colophon.querySelector("[data-testid='card-proof']")).toHaveTextContent(
+        `Recap period · 11 Apr to 10 Nov ${queriedYear}`,
       )
     } finally {
       vi.useRealTimers()

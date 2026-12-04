@@ -705,3 +705,101 @@ describe("when the login server does not know this client", () => {
     expect(signInProblem).not.toContain("<html>")
   })
 })
+
+describe("personal word analysis", () => {
+  function postWords(cookie: string, origin = "https://deck.example") {
+    return new Request("https://deck.example/api/words", {
+      method: "POST",
+      headers: { cookie, origin },
+    })
+  }
+
+  const prompts = [
+    {
+      sessionId: "a",
+      startedAt: "2026-09-11",
+      prompt: "Please commit and push. See private@example.com and https://private.test.",
+    },
+    { sessionId: "b", startedAt: "2026-10-12", prompt: "Commit and push. One privateword." },
+    { sessionId: "b", startedAt: "2026-10-12", prompt: "Commit and push." },
+    { sessionId: "sub", startedAt: "2026-10-12", prompt: "Commit and push.", kind: "subagent" },
+    { sessionId: "old", startedAt: "2025-10-12", prompt: "Commit and push." },
+  ]
+  function servePrompts() {
+    upstream.mockImplementation(async () => Response.json({ sessions: prompts }))
+  }
+
+  it("protects the model and personal rows from owner and cross-origin requests", async () => {
+    const run = vi.fn()
+    const bindings = env({ ENTIRE_TOKEN: "owner", AI: { run } as unknown as Ai })
+    expect((await worker.fetch(postWords(""), bindings)).status).toBe(403)
+    expect(
+      (await worker.fetch(postWords(signedIn().cookie, "https://other.example"), bindings)).status,
+    ).toBe(403)
+    expect(run).not.toHaveBeenCalled()
+    expect(entireCalls()).toHaveLength(0)
+  })
+
+  it("sends aggregate terms, validates selections and isolates cached results by visitor", async () => {
+    servePrompts()
+    const run = vi.fn(async () => ({
+      response: JSON.stringify({
+        terms: ["commit and push", "invented", "commit and push"],
+        observation: "You pair two instructions in one request.",
+      }),
+    }))
+    const bindings = env({ AI: { run } as unknown as Ai })
+    const request = () => postWords(signedIn().cookie)
+    const result = await worker.fetch(request(), bindings)
+    expect(result.headers.get("cache-control")).toContain("no-store")
+    expect(await result.json()).toMatchObject({
+      sessions: 2,
+      turns: 0,
+      excerpts: 2,
+      since: "2026-09-11",
+      until: "2026-10-12",
+      words: [{ term: "commit and push", count: 2, sessions: 2 }],
+      model: expect.stringContaining("llama"),
+    })
+    const payload = JSON.stringify(run.mock.calls[0])
+    expect(payload).toContain("commit and push")
+    expect(payload).not.toMatch(
+      /privateword|private@example|private.test|visitor-token|Please commit/,
+    )
+    expect((await worker.fetch(request(), bindings)).status).toBe(200)
+    expect(run).toHaveBeenCalledTimes(1)
+    await worker.fetch(postWords(signedIn({ accessToken: "other-token" }).cookie), bindings)
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+
+  it("retains counted terms when inference fails and retries on a later request", async () => {
+    servePrompts()
+    const run = vi.fn().mockRejectedValue(new Error("Unavailable"))
+    const bindings = env({ AI: { run } as unknown as Ai })
+    const { cookie } = signedIn()
+    for (let i = 0; i < 2; i++) {
+      const result = await worker.fetch(postWords(cookie), bindings)
+      expect(await result.json()).toMatchObject({
+        words: expect.arrayContaining([{ term: "commit and push", count: 2, sessions: 2 }]),
+        observation: null,
+        model: null,
+      })
+    }
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+
+  it("skips inference when the available sample has no repeating terms", async () => {
+    upstream.mockImplementation(async () =>
+      Response.json({
+        sessions: [{ sessionId: "a", startedAt: "2026-10-15", prompt: "Rename dashboard." }],
+      }),
+    )
+    const run = vi.fn()
+    const result = await worker.fetch(
+      postWords(signedIn().cookie),
+      env({ AI: { run } as unknown as Ai }),
+    )
+    expect(await result.json()).toMatchObject({ sessions: 1, words: [], model: null })
+    expect(run).not.toHaveBeenCalled()
+  })
+})

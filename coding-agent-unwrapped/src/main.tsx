@@ -6,6 +6,7 @@ import { App, needsSignIn } from "./App"
 import { ApiError } from "./lib/api/client"
 import "./styles.css"
 import "./recap-pass.css"
+import "./components/buildFooter.css"
 
 const queryClient = new QueryClient({
   defaultOptions: {

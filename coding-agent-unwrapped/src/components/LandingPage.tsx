@@ -24,12 +24,12 @@ export function LandingPage({
               <i aria-hidden="true" />
               Entire
             </span>
-            <span className="pass-year">{UNWRAPPED_YEAR}</span>
           </div>
-          <div className="pass-title-block">
-            <h1 className="pass-title">
-              Coding Agent <em>Unwrapped</em>
-            </h1>
+          <h1 className="pass-title">
+            Coding Agent <em>Unwrapped</em>
+          </h1>
+          <div className="pass-cover-art">
+            <span className="pass-year">{UNWRAPPED_YEAR}</span>
             <img className="pass-marmot" src="/trail-marmot.webp" alt="" width="360" height="270" />
           </div>
           <p className="pass-caption">A yearbook of your sessions, agents, and busiest days.</p>

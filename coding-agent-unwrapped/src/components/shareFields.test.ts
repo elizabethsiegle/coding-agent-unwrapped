@@ -206,8 +206,8 @@ describe("the share payload", () => {
   })
 
   it("offers one toggle per field, each with a label", () => {
-    expect(SHARE_FIELDS).toHaveLength(7)
-    expect(new Set(SHARE_FIELDS.map((f) => f.id)).size).toBe(7)
+    expect(SHARE_FIELDS).toHaveLength(8)
+    expect(new Set(SHARE_FIELDS.map((f) => f.id)).size).toBe(8)
     for (const field of SHARE_FIELDS) expect(field.label.length).toBeGreaterThan(0)
   })
 })

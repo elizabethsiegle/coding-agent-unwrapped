@@ -11,6 +11,7 @@
     // /api/* is the upstream proxy and /auth/* is the sign-in flow; the rest is the built SPA.
     "run_worker_first": ["/api/*", "/auth/*"],
   },
+  "ai": { "binding": "AI", "remote": true },
   "kv_namespaces": [
     {
       // Sign-in sessions. Holds each visitor's Entire tokens server-side so the browser only

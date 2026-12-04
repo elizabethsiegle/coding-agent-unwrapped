@@ -83,8 +83,7 @@ export function busiestDay(daily: Daily): { date: string; count: number } | null
 
 export function monthTotals(daily: Daily): Array<{ month: string; count: number }> {
   const totals = new Map<string, number>()
-  for (const row of daily) {
-    if (row.count <= 0) continue
+  for (const row of windowRows(daily)) {
     const month = row.date.slice(0, 7)
     totals.set(month, (totals.get(month) ?? 0) + row.count)
   }

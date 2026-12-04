@@ -1,3 +1,4 @@
+import type { ComposedCard } from "./recapArtwork"
 import type { UnwrappedProfile } from "@/data/unwrappedProfile"
 
 import { hourLabel } from "./cards/CardFrame"
@@ -20,7 +21,7 @@ import { hourLabel } from "./cards/CardFrame"
  * and protects every future caller.
  */
 export type ShareFieldId =
-  "handle" | "checkpoints" | "activeDays" | "streak" | "repos" | "peakHour" | "persona"
+  "handle" | "sessions" | "checkpoints" | "activeDays" | "streak" | "repos" | "peakHour" | "persona"
 
 export interface ShareField {
   id: ShareFieldId
@@ -36,6 +37,7 @@ export interface ShareRow {
 /** Row labels, exported so the composer can place a row without re-deriving it from the profile. */
 export const SHARE_LABELS = {
   handle: "Handle",
+  sessions: "Sessions",
   checkpoints: "Checkpoints",
   activeDays: "Active days",
   streak: "Longest streak",
@@ -57,6 +59,7 @@ export const SHARE_LABELS = {
  */
 export const SHARE_FIELDS: ShareField[] = [
   { id: "handle", label: "Handle", defaultOn: true },
+  { id: "sessions", label: "Sessions", defaultOn: true },
   { id: "checkpoints", label: "Checkpoints", defaultOn: true },
   { id: "activeDays", label: "Active days", defaultOn: true },
   { id: "streak", label: "Longest streak", defaultOn: true },
@@ -103,6 +106,10 @@ export function buildSharePayload(
     rows.push({ label: SHARE_LABELS.handle, value: profile.handle })
   }
 
+  if (enabled.has("sessions") && totals.sessions > 0) {
+    rows.push({ label: SHARE_LABELS.sessions, value: String(totals.sessions) })
+  }
+
   if (enabled.has("checkpoints") && totals.checkpoints > 0) {
     rows.push({ label: SHARE_LABELS.checkpoints, value: String(totals.checkpoints) })
   }
@@ -146,4 +153,29 @@ export function buildSharePayload(
 
   rows.push({ label: SHARE_LABELS.window, value: profile.windowLabel })
   return rows
+}
+
+export function defaultFields(): Set<ShareFieldId> {
+  return new Set(SHARE_FIELDS.filter((field) => field.defaultOn).map((field) => field.id))
+}
+
+/**
+ * Places each row: the handle and the window sit in the footer, the persona title is the
+ * headline, and everything else is a stat cell. Order inside the cells is the payload's order.
+ */
+export function composeCard(rows: ShareRow[]): ComposedCard {
+  const find = (label: string) => rows.find((row) => row.label === label)
+  const placed = new Set<string>([
+    SHARE_LABELS.handle,
+    SHARE_LABELS.persona,
+    SHARE_LABELS.personaBasis,
+    SHARE_LABELS.window,
+  ])
+  return {
+    handle: find(SHARE_LABELS.handle),
+    persona: find(SHARE_LABELS.persona),
+    basis: find(SHARE_LABELS.personaBasis),
+    window: find(SHARE_LABELS.window),
+    cells: rows.filter((row) => !placed.has(row.label)),
+  }
 }

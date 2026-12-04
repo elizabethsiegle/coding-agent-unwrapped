@@ -9,19 +9,20 @@ import { UNWRAPPED_LABEL, UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 import {
   canCopyImages,
   canShareFiles,
-  composeCard,
   defaultNote,
-  drawShareImage,
-  EXPORT_SIZES,
   exportFilename,
+  ShareComposer,
+} from "./ShareComposer"
+import { RecapPoster } from "./RecapPoster"
+import {
+  EXPORT_SIZES,
+  drawShareImage,
   FOOTER_HANDLE_SIZE,
   FOOTER_WINDOW_SIZE,
   footerLayout,
-  readTokens,
-  ShareComposer,
   type DrawTokens,
-} from "./ShareComposer"
-import { buildSharePayload, SHARE_FIELDS, type ShareFieldId } from "./shareFields"
+} from "./recapArtwork"
+import { composeCard, buildSharePayload, SHARE_FIELDS, type ShareFieldId } from "./shareFields"
 
 function datesBetween(first: string, last: string): string[] {
   const out: string[] = []
@@ -152,53 +153,51 @@ describe("the share composer", () => {
     expect(screen.getByTestId("share-note")).toHaveTextContent(/cannot write the image/i)
   })
 
-  // The export paints the headline and every figure in the display face and everything else in
-  // mono, and reads both faces off the preview. So the elements it reads them from have to be
-  // elements that genuinely use them: taking the display face off a mono element would paint the
-  // whole file in monospace, and nothing about the pixels would say so.
-  it("marks a display-face element and two mono elements for the export to read", () => {
-    render(<ShareComposer profile={referenceProfile} />)
-    const view = preview()
-    const display = view.querySelector('[data-share-token="display"]')
-    const ink = view.querySelector('[data-share-token="ink"]')
-    const muted = view.querySelector('[data-share-token="muted"]')
-    // The display face is now the condensed signage face. The invariant is unchanged: the
-    // export reads the face off this element, so it has to be an element that really uses it.
-    expect(display?.className).toContain("font-sign")
-    expect(display?.className).not.toContain("font-mono")
-    expect(ink?.className).toContain("font-mono")
-    expect(muted?.className).toContain("font-mono")
-  })
-
-  it("takes the display face off the display element, not off a mono one", () => {
-    const root = document.createElement("div")
-    root.style.backgroundColor = "rgb(1, 1, 1)"
-    root.style.borderTopColor = "rgb(2, 2, 2)"
-    const add = (token: string, family: string, colour: string) => {
-      const el = document.createElement("p")
-      el.dataset.shareToken = token
-      el.style.fontFamily = family
-      el.style.color = colour
-      root.append(el)
+  it("ignores an older PNG when the user hides a field during encoding", () => {
+    const encodes: BlobCallback[] = []
+    const context = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue(recordingContext().ctx)
+    const encode = vi
+      .spyOn(HTMLCanvasElement.prototype, "toBlob")
+      .mockImplementation((callback) => {
+        encodes.push(callback)
+      })
+    vi.stubGlobal("CanvasRenderingContext2D", class {})
+    try {
+      const card = composeCard(buildSharePayload(referenceProfile, ALL_FIELDS))
+      const onExport = vi.fn()
+      const view = render(
+        <RecapPoster card={card} size={EXPORT_SIZES.square} onExport={onExport} />,
+      )
+      view.rerender(
+        <RecapPoster
+          card={{ ...card, handle: undefined }}
+          size={EXPORT_SIZES.square}
+          onExport={onExport}
+        />,
+      )
+      const redacted = new Blob(["redacted"])
+      const original = new Blob(["with handle"])
+      encodes[1]!(redacted)
+      encodes[0]!(original)
+      expect(onExport.mock.calls.at(-1)?.[0]).toBe(redacted)
+      expect(onExport.mock.calls.some(([value]) => value === original)).toBe(false)
+    } finally {
+      context.mockRestore()
+      encode.mockRestore()
+      vi.unstubAllGlobals()
     }
-    add("display", "Display Face", "rgb(3, 3, 3)")
-    add("ink", "Mono Face", "rgb(4, 4, 4)")
-    add("muted", "Mono Face", "rgb(5, 5, 5)")
-
-    // A family name with a space comes back quoted, which is what ctx.font wants anyway.
-    const tokens = readTokens(root)
-    expect(tokens?.headline).toContain("Display Face")
-    expect(tokens?.mono).toContain("Mono Face")
-    expect(tokens?.headline).not.toBe(tokens?.mono)
-    expect(tokens?.accent).toBe("rgb(3, 3, 3)")
-    expect(tokens?.ink).toBe("rgb(4, 4, 4)")
-    expect(tokens?.muted).toBe("rgb(5, 5, 5)")
-    expect(tokens?.surface).toBe("rgb(1, 1, 1)")
   })
 
-  it("refuses to draw when a face or colour cannot be read", () => {
-    expect(readTokens(null)).toBeNull()
-    expect(readTokens(document.createElement("div"))).toBeNull()
+  it("uses the chosen PNG dimensions for the preview canvas", async () => {
+    render(<ShareComposer profile={referenceProfile} />)
+    for (const [label, { width, height }] of Object.entries(EXPORT_SIZES)) {
+      await userEvent.click(screen.getByRole("button", { name: label }))
+      const canvas = preview().querySelector("canvas")
+      expect(canvas?.width).toBe(width)
+      expect(canvas?.height).toBe(height)
+    }
   })
 
   // The faces are waited for before the buttons work, so no export can be composed before a
@@ -226,9 +225,7 @@ afterEach(() => {
 })
 
 // ─── The drawn image ─────────────────────────────────────────────────────────
-// jsdom has no canvas and this checkout has no Playwright browser, so the drawing is exercised
-// against a context that records every string it is asked to paint. That records the thing that
-// matters anyway: a pixel comparison would not prove what text reached the file.
+// Record text and tile bounds so these checks can inspect the contents of the PNG drawing.
 
 const TOKENS: DrawTokens = {
   ink: "rgb(10, 10, 10)",
@@ -252,6 +249,8 @@ interface Painted {
 
 function recordingContext() {
   const painted: Painted[] = []
+  const tiles: Array<{ x: number; y: number; width: number; height: number }> = []
+  const rules: number[] = []
   const ctx = {
     canvas: null,
     fillStyle: "",
@@ -261,8 +260,17 @@ function recordingContext() {
     letterSpacing: "",
     textAlign: "left",
     textBaseline: "alphabetic",
-    fillRect: () => {},
+    fillRect: (_x: number, y: number, _w: number, height: number) => {
+      if (height === 2) rules.push(y)
+    },
     strokeRect: () => {},
+    roundRect: (x: number, y: number, width: number, height: number) =>
+      tiles.push({ x, y, width, height }),
+    save: () => {},
+    restore: () => {},
+    clip: () => {},
+    arc: () => {},
+    fill: () => {},
     beginPath: () => {},
     moveTo: () => {},
     lineTo: () => {},
@@ -272,16 +280,16 @@ function recordingContext() {
     measureText: (text: string) => ({
       width: text.length * Number(/(\d+)px/.exec(ctx.font)?.[1] ?? 16) * 0.62,
     }),
-    fillText: (text: string, x: number, y: number) =>
+    fillText: (text: string, x: number, y: number, maxWidth: number) =>
       painted.push({
         text,
         x,
         y,
-        width: ctx.measureText(text).width,
+        width: Math.min(ctx.measureText(text).width, maxWidth),
         align: String(ctx.textAlign),
       }),
   }
-  return { painted, ctx: ctx as unknown as CanvasRenderingContext2D }
+  return { painted, tiles, rules, ctx: ctx as unknown as CanvasRenderingContext2D }
 }
 
 function paint(
@@ -314,6 +322,21 @@ describe("the exported image", () => {
     expect(text).not.toMatch(/demos3idkman|background red|planning phase/)
   })
 
+  it("derives the filename from the counts visible in the PNG", () => {
+    const size = EXPORT_SIZES.wide
+    const both = new Set<ShareFieldId>(["sessions", "checkpoints"])
+    expect(drawn(referenceProfile, both, size)).toEqual(
+      expect.arrayContaining(["final_final_v7", "6.7 checkpoints per session."]),
+    )
+    for (const hidden of both) {
+      const remaining = new Set(both)
+      remaining.delete(hidden)
+      expect(drawn(referenceProfile, remaining, size).join(" ")).not.toMatch(
+        /final_final|per session/,
+      )
+    }
+  })
+
   it("respects the toggles exactly", () => {
     const square = EXPORT_SIZES.square
     const everything = drawn(referenceProfile, ALL_FIELDS, square).join(" | ")
@@ -331,9 +354,10 @@ describe("the exported image", () => {
 
   it.each(Object.entries(EXPORT_SIZES))("keeps the %s card clear of its footer", (_id, size) => {
     // The footer rule the drawing puts the handle and the window under.
-    const footerRule = size.height - 144
     for (const enabled of [ALL_FIELDS, tightest, new Set<ShareFieldId>()]) {
-      const painted = paint(referenceProfile, enabled, size)
+      const { ctx, painted, rules } = recordingContext()
+      drawShareImage(ctx, size, composeCard(buildSharePayload(referenceProfile, enabled)), TOKENS)
+      const footerRule = rules.at(-1)!
       expect(painted.length).toBeGreaterThan(2)
       for (const item of painted) {
         const isFooter = item.text === "lizzie" || item.text === "11 Apr to 10 Nov 2026"
@@ -350,11 +374,11 @@ describe("the exported image", () => {
   // card near the top, which is exactly what the taller vertical format did: the stats stopped
   // around y=1100 and left a third of a 1920px image empty above the footer.
   it.each(Object.entries(EXPORT_SIZES))("fills the %s card down to its footer", (_id, size) => {
-    const footerRule = size.height - 144
     for (const enabled of [ALL_FIELDS, tightest]) {
-      const body = paint(referenceProfile, enabled, size).filter(
-        (item) => item.y <= footerRule && item.text !== "UNWRAPPED 2026",
-      )
+      const { ctx, painted, rules } = recordingContext()
+      drawShareImage(ctx, size, composeCard(buildSharePayload(referenceProfile, enabled)), TOKENS)
+      const footerRule = rules.at(-1)!
+      const body = painted.filter((item) => item.y <= footerRule && item.text !== "UNWRAPPED 2026")
       const lowest = Math.max(...body.map((item) => item.y))
       expect(lowest).toBeGreaterThan(size.height * 0.75)
       expect(lowest).toBeLessThanOrEqual(footerRule)
@@ -373,24 +397,24 @@ describe("the exported image", () => {
    * cannot see any of that: only the painted width can.
    */
   it("never paints a stat cell past the edge of its column", () => {
-    const pad = 72
     const longestZone = profileOf({ timezone: "America/Argentina/Buenos_Aires" })
-    for (const [, size] of Object.entries(EXPORT_SIZES)) {
-      const columnWidth = (size.width - pad * 2) / 2
+    for (const size of Object.values(EXPORT_SIZES)) {
       for (const profile of [referenceProfile, longestZone]) {
-        const cells = composeCard(buildSharePayload(profile, ALL_FIELDS)).cells
-        expect(cells.length).toBeGreaterThan(0)
-        const cellText = new Set(cells.flatMap((c) => [c.label.toUpperCase(), c.value]))
-        const painted = paint(profile, ALL_FIELDS, size).filter((item) => cellText.has(item.text))
-        // Both halves of every cell have to reach the file, or the assertion below is vacuous.
-        expect(painted.length).toBeGreaterThanOrEqual(cells.length * 2)
-        for (const item of painted) {
-          const column = Math.round((item.x - pad) / columnWidth)
-          expect(column === 0 || column === 1).toBe(true)
-          const columnRight = pad + (column + 1) * columnWidth
-          expect(item.width).toBeGreaterThan(0)
-          expect(item.x + item.width).toBeLessThanOrEqual(columnRight)
-        }
+        const card = composeCard(buildSharePayload(profile, ALL_FIELDS))
+        const { ctx, painted, tiles } = recordingContext()
+        drawShareImage(ctx, size, card, TOKENS)
+        const statTiles = tiles.slice(-card.cells.length)
+        card.cells.forEach((cell, index) => {
+          const tile = statTiles[index]
+          for (const text of [cell.label.toUpperCase(), cell.value]) {
+            const item = painted.find(
+              (p) => p.text === text && p.y > tile.y && p.x >= tile.x && p.x < tile.x + tile.width,
+            )
+            expect(item, text).toBeDefined()
+            expect(item!.x + item!.width).toBeLessThan(tile.x + tile.width)
+            expect(item!.y).toBeLessThan(tile.y + tile.height)
+          }
+        })
       }
     }
   })
@@ -411,9 +435,9 @@ describe("the exported image", () => {
   it("names the year once, and the same way on the canvas, the preview and the file", () => {
     render(<ShareComposer profile={referenceProfile} />)
     const stamp = drawn(referenceProfile, ALL_FIELDS, EXPORT_SIZES.square).find((text) =>
-      text.startsWith("UNWRAPPED"),
+      text.includes("UNWRAPPED"),
     )
-    expect(stamp).toBe(UNWRAPPED_LABEL.toUpperCase())
+    expect(stamp).toContain(UNWRAPPED_LABEL.toUpperCase())
     expect(preview().textContent).toContain(UNWRAPPED_LABEL)
     expect(exportFilename("square")).toBe(`unwrapped-${UNWRAPPED_YEAR}-square.png`)
     expect(exportFilename("vertical")).toBe(`unwrapped-${UNWRAPPED_YEAR}-vertical.png`)
@@ -422,7 +446,7 @@ describe("the exported image", () => {
   it("paints the same figures at both sizes", () => {
     const square = drawn(referenceProfile, ALL_FIELDS, EXPORT_SIZES.square)
     const vertical = drawn(referenceProfile, ALL_FIELDS, EXPORT_SIZES.vertical)
-    expect(vertical).toEqual(square)
+    expect(vertical.join(" ")).toBe(square.join(" "))
   })
 })
 
@@ -490,15 +514,6 @@ describe("the share image footer", () => {
   })
 })
 
-/**
- * Getting the image out.
- *
- * The click path itself cannot run here: `readTokens` reads computed styles that only exist
- * with the stylesheet applied, and jsdom has no 2d canvas context, so every composition in this
- * file resolves to the "cannot write the image" branch. What these cover is the part that
- * decides WHICH way out somebody is offered, which is where the judgement lives. Sharing and
- * copying for real are checked in a browser.
- */
 describe("getting the card out", () => {
   afterEach(() => vi.unstubAllGlobals())
 

@@ -13,13 +13,7 @@ export function ShareCard({ profile }: UnwrappedCardProps) {
       index={8}
       mark="circle"
       colour="green"
-      proof={
-        <>
-          Every figure comes from /me/recap for {profile.windowLabel}, except the peak hour, which
-          comes from /me/activity over a shorter window and says so on the image. No repository
-          name, trail title or prompt text can reach an export.
-        </>
-      }
+      proof={`Entire recap · ${profile.windowLabel}`}
     >
       {/*
         This card used to print the six figures itself and then show the composer printing the

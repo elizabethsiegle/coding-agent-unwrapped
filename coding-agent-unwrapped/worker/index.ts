@@ -20,6 +20,9 @@
  * an open proxy wearing whichever credential is handy.
  */
 
+import { UNWRAPPED_YEAR } from "../src/data/unwrappedYear"
+import type { WordAnalysis } from "../src/data/wordAnalysis"
+import { analyzeWords, sessionExcerpts, WORD_MODEL } from "./wordAnalysis"
 import {
   accessTokenFor,
   checkClient,
@@ -43,6 +46,7 @@ const MAX_LIMIT = 2000
 const MAX_PAGE = 1000
 
 export interface Env extends AuthEnv {
+  AI?: WorkerBindings["AI"]
   ASSETS: { fetch: (request: Request) => Promise<Response> }
   /** Owner's Entire token. Set it and the deck serves that one person's year to every visitor. */
   ENTIRE_TOKEN?: string
@@ -100,9 +104,9 @@ const ROUTES: Record<string, Builder> = {
  * A session row carries its name, its repository and the prompt that started it; a trail row
  * carries its title. In owner mode the deck is holding one person's ENTIRE_TOKEN and serving
  * every visitor with it, so answering these there would hand the token holder's working life
- * to whoever opened the link. The cards never read them. The command pane does.
+ * to whoever opened the link. The command pane reads both. Words reads personal session prompts on request.
  */
-const VISITOR_ONLY = new Set(["/api/sessions", "/api/trails"])
+const VISITOR_ONLY = new Set(["/api/sessions", "/api/trails", "/api/words"])
 
 /** The timeframes the API actually declares. Anything else is a 422, so it never goes out. */
 const TIMEFRAMES = new Set(["last-month", "last-3-months", "last-6-months"])
@@ -254,7 +258,10 @@ async function handleAuth(request: Request, env: Env, url: URL): Promise<Respons
 }
 
 async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
-  if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405)
+  const words = url.pathname === "/api/words"
+  if (request.method !== (words ? "POST" : "GET")) return json({ error: "method_not_allowed" }, 405)
+  if (words && request.headers.get("origin") !== url.origin)
+    return json({ error: "invalid_origin" }, 403)
 
   // Who the deck is for, and how it got there. Answered before any credential is spent so the
   // landing page can tell "sign in" from "sign-in is not set up" from "already showing a year".
@@ -278,7 +285,7 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   }
 
   const build = ROUTES[url.pathname]
-  if (!build) return json({ error: "not_found" }, 404)
+  if (!words && !build) return json({ error: "not_found" }, 404)
 
   // The session is consulted before the configuration gate, because a visitor who pasted
   // their own token has a perfectly good credential on a deployment that has neither an
@@ -315,7 +322,8 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     )
   }
 
-  const target = build(url.searchParams)
+  if (words) return personalWords(env, credential.token)
+  const target = build!(url.searchParams)
   if (!target) return json({ error: "bad_request" }, 400)
 
   const base = env.ENTIRE_API_BASE_URL ?? DEFAULT_UPSTREAM
@@ -348,4 +356,41 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
       "cache-control": "private, no-store",
     },
   })
+}
+
+async function personalWords(env: Env, token: string): Promise<Response> {
+  const key = `words:v1:${UNWRAPPED_YEAR}:${await fingerprint(token)}`
+  const cached = await env.SESSIONS.get<WordAnalysis>(key, "json")
+  if (cached) return json(cached, 200)
+  const query = new URLSearchParams({
+    timeframe: "last-6-months",
+    limit: "1000",
+    since: `${UNWRAPPED_YEAR}-01-01T00:00:00Z`,
+    until: `${UNWRAPPED_YEAR}-12-31T23:59:59Z`,
+  })
+  try {
+    const response = await fetch(
+      `${env.ENTIRE_API_BASE_URL ?? DEFAULT_UPSTREAM}/api/v1/me/sessions?${query}`,
+      {
+        headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+      },
+    )
+    if (!response.ok)
+      return json({ detail: "Entire could not read your session prompts." }, response.status)
+    const data = await response.json<{ sessions?: unknown }>()
+    const result = await analyzeWords(
+      sessionExcerpts(data.sessions, UNWRAPPED_YEAR),
+      async (input) => {
+        if (!env.AI) throw new Error("Missing AI binding")
+        const output = await env.AI.run(WORD_MODEL, input)
+        return typeof output === "object" && "response" in output ? output.response : output
+      },
+    )
+    if (result.model || !result.words.length) {
+      await env.SESSIONS.put(key, JSON.stringify(result), { expirationTtl: 86400 })
+    }
+    return json(result, 200)
+  } catch {
+    return json({ detail: "Could not read the session prompts. Try again." }, 502)
+  }
 }

@@ -66,7 +66,7 @@ function Routed({ signInError }: { signInError: string | null }) {
 /** Holds the page's shape for the one read that happens before anything can be drawn. */
 function Booting() {
   return (
-    <main className="mx-auto flex h-dvh max-h-[46rem] w-full max-w-4xl flex-col px-4 pt-5 pb-6 sm:px-6">
+    <main className="mx-auto flex h-full max-h-[56rem] w-full max-w-4xl flex-col px-4 pt-5 pb-3 sm:px-6">
       <div className="pb-4">
         <div className="h-8 w-72 bg-skeleton" />
       </div>
@@ -82,7 +82,7 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
   const signInAvailable = viewer.signInAvailable
 
   return (
-    <main className="mx-auto flex h-dvh max-h-[46rem] w-full max-w-4xl flex-col px-4 pt-5 pb-6 sm:px-6">
+    <main className="mx-auto flex h-full max-h-[56rem] w-full max-w-4xl flex-col px-4 pt-5 pb-3 sm:px-6">
       <header className="flex items-baseline justify-between gap-3 pb-4">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="font-text text-lg leading-tight font-semibold text-default">
@@ -119,7 +119,7 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
         shouldLog={(error) => !needsSignIn(error)}
         renderError={(error, retry) => <LoadFailure error={error} retry={retry} />}
       >
-        <UnwrappedBody handle={handle} />
+        <UnwrappedBody handle={handle} personal={!owned} />
       </SuspenseQueryBoundary>
     </main>
   )
@@ -164,7 +164,7 @@ function LoadFailure({ error, retry }: { error: Error; retry: () => void }) {
   )
 }
 
-function UnwrappedBody({ handle }: { handle: string }) {
+function UnwrappedBody({ handle, personal }: { handle: string; personal: boolean }) {
   const { data: recap } = useSuspenseQuery(unwrappedWindowQueryOptions(handle, UNWRAPPED_YEAR))
   const monthRecaps = useSuspenseQueries({
     queries: YEAR_MONTHS.map((w) => unwrappedMonthQueryOptions(handle, w)),
@@ -195,5 +195,5 @@ function UnwrappedBody({ handle }: { handle: string }) {
     })
   }, [handle, recap, monthRecaps, activity, timezone])
 
-  return <UnwrappedDeck profile={profile} />
+  return <UnwrappedDeck profile={profile} personal={personal} />
 }

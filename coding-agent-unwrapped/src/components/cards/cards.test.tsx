@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { buildProfile, type UnwrappedProfile } from "@/data/unwrappedProfile"
@@ -452,9 +452,52 @@ describe("the ten cards", () => {
     expect(screen.getByTestId("year-sub")).toHaveTextContent(/row/i)
   })
 
-  it("says plainly that the words card has no source yet", () => {
-    render(<WordsCard profile={referenceProfile} />)
-    expect(screen.getByTestId("words-proof")).toHaveTextContent(/no source|not available/i)
+  it("shows measured terms and coverage for the featured account", () => {
+    render(<WordsCard profile={{ ...referenceProfile, handle: "@elizabethsiegle" }} />)
+    expect(screen.getByText("Those three little words.")).toBeInTheDocument()
+    expect(screen.getByText("commit and push").parentElement).toHaveTextContent(
+      "15 uses · 10 sessions",
+    )
+    expect(screen.getByText(/87 user messages/)).toHaveTextContent("42 sessions")
+    expect(screen.getByTestId("words-proof")).toHaveTextContent("Llama")
+  })
+
+  it("offers a visitor their own analysis", () => {
+    render(<WordsCard profile={{ ...referenceProfile, handle: "another-account" }} personal />)
+    expect(screen.queryByText("commit and push")).toBeNull()
+    expect(screen.getByRole("button", { name: "Analyze my words" })).toBeEnabled()
+  })
+
+  it("switches the rhythm chart and reads individual hour buckets with the keyboard", () => {
+    render(<RhythmCard profile={referenceProfile} />)
+    expect(screen.getByText("Checkpoints by month")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "By hour" }))
+    const third = screen.getByRole("button", { name: /^02:00 ·/ })
+    fireEvent.keyDown(third, { key: "ArrowRight" })
+    expect(screen.getByRole("button", { name: /^03:00 ·/ })).toHaveFocus()
+    expect(screen.getByRole("button", { name: /^03:00 ·/ })).toHaveAttribute("aria-pressed", "true")
+  })
+
+  it("compares skill calls only when both sides of the comparison were measured", () => {
+    const writing = { skill: "superpowers:writing-plans", count: 204 }
+    const executing = { skill: "superpowers:executing-plans", count: 16 }
+    const { rerender } = render(
+      <SkillsCard profile={{ ...referenceProfile, skills: [writing, executing] }} />,
+    )
+    expect(screen.getByText(/204 skill calls to 16/)).toBeInTheDocument()
+    rerender(<SkillsCard profile={{ ...referenceProfile, skills: [writing] }} />)
+    expect(screen.queryByText(/rematch/)).toBeNull()
+  })
+
+  it("calls out a quiet hour only when the other 23 have recorded activity", () => {
+    const hourly = Array.from({ length: 24 }, (_, hour) => ({ hour, value: hour === 4 ? 0 : 1 }))
+    const { rerender } = render(<NightCard profile={profileOf({ hourly })} />)
+    expect(screen.getByText("Even my terminal takes 4 a.m. off.")).toBeInTheDocument()
+    const detail = screen.getByText(/23 of the 24 clock hours/)
+    expect(detail).toHaveTextContent("04:00–04:59")
+    expect(detail).toHaveTextContent("Europe/London")
+    rerender(<NightCard profile={profileOf({ hourly: hourly.slice(0, 23) })} />)
+    expect(screen.queryByText(/23 of the 24 clock hours/)).toBeNull()
   })
 
   it("ranks the skills with their counts", () => {

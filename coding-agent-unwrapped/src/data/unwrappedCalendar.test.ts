@@ -56,7 +56,18 @@ describe("unwrappedCalendar", () => {
     expect(busiestDay(daily)).toEqual({ date: "2026-04-13", count: 5 })
   })
 
-  it("totals by calendar month, omitting empty months", () => {
+  it("totals months inside the observed activity window", () => {
+    expect(
+      monthTotals([
+        { date: "2026-03-31", count: 1 },
+        { date: "2026-04-15", count: 0 },
+        { date: "2026-05-01", count: 2 },
+      ]),
+    ).toEqual([
+      { month: "2026-03", count: 1 },
+      { month: "2026-04", count: 0 },
+      { month: "2026-05", count: 2 },
+    ])
     expect(monthTotals(daily)).toEqual([{ month: "2026-04", count: 8 }])
   })
 })

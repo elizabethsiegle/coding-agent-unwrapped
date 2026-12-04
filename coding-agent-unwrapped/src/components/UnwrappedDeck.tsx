@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react"
 
+import { shareCurrentCard } from "./shareCurrentCard"
+import "./shareCurrentCard.css"
+
 import type { UnwrappedProfile } from "@/data/unwrappedProfile"
 
 import {
@@ -38,12 +41,6 @@ export const CARD_ORDER: DeckCard[] = [
 ]
 
 const TOTAL = CARD_ORDER.length
-
-/**
- * Where the share card sits, found rather than written down, so reordering the deck cannot
- * leave the jump pointing at whatever ended up in that slot.
- */
-const SHARE_INDEX = CARD_ORDER.findIndex((card) => card.id === "share")
 
 /**
  * How long the track must be quiet before its position is taken as final.
@@ -166,7 +163,13 @@ export function UnwrappedDeckSkeleton() {
  * Owns navigation only: the active card, previous/next, progress and the counter. Every card is
  * always in the document at its resting state, so nothing waits on animation to become readable.
  */
-export function UnwrappedDeck({ profile }: { profile: UnwrappedProfile }) {
+export function UnwrappedDeck({
+  profile,
+  personal = false,
+}: {
+  profile: UnwrappedProfile
+  personal?: boolean
+}) {
   const [active, setActive] = useState(0)
   const trackRef = useRef<HTMLDivElement>(null)
   // Set while a button or key press is scrolling, so intermediate scroll positions do not
@@ -227,7 +230,14 @@ export function UnwrappedDeck({ profile }: { profile: UnwrappedProfile }) {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+      if (
+        document.querySelector("dialog[open]") ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      )
+        return
       if (isTypingTarget(event.target)) return
       if (event.key === "ArrowRight") goTo(active + 1)
       else if (event.key === "ArrowLeft") goTo(active - 1)
@@ -266,14 +276,22 @@ export function UnwrappedDeck({ profile }: { profile: UnwrappedProfile }) {
             />
           ))}
         </ol>
-        {/* Sharing used to live only on card 09, so sending your year meant finding it first.
-            It is reachable from every card now, which is the whole of the job. */}
         <button
           type="button"
-          onClick={() => goTo(SHARE_INDEX)}
-          className="font-mono text-body text-muted underline-offset-4 hover:text-default hover:underline"
+          onClick={() => {
+            const slide = trackRef.current?.children[active]
+            if (slide instanceof HTMLElement)
+              shareCurrentCard(
+                slide,
+                active === 0 || CARD_ORDER[active]!.id === "share"
+                  ? "year recap"
+                  : CARD_ORDER[active]!.label,
+                profile.windowLabel,
+              )
+          }}
+          className="deck-share-button"
         >
-          Share
+          Share this card
         </button>
         <span
           data-testid="unwrapped-counter"
@@ -294,7 +312,7 @@ export function UnwrappedDeck({ profile }: { profile: UnwrappedProfile }) {
         className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
       >
         {CARD_ORDER.map(({ id, Component }) => (
-          <Component key={id} profile={profile} />
+          <Component key={id} profile={profile} personal={personal} />
         ))}
       </div>
 

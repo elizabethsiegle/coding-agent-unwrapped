@@ -4,6 +4,7 @@ import type { UnwrappedProfile } from "@/data/unwrappedProfile"
 
 export interface UnwrappedCardProps {
   profile: UnwrappedProfile
+  personal?: boolean
 }
 
 /**

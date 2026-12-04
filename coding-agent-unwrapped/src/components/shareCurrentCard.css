@@ -1,0 +1,152 @@
+.card-share-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 24px));
+  max-height: 92dvh;
+  overflow: auto;
+  margin: auto;
+  padding: 20px;
+  border: 1px solid #d5d0dc;
+  border-radius: 17px;
+  box-shadow: 0 12px 60px #17142544;
+  background: #fffdf8;
+  color: #211d32;
+  font:
+    15px/1.45 Arial,
+    sans-serif;
+}
+.card-share-dialog::backdrop {
+  background: #15132199;
+}
+.card-share-dialog h2 {
+  margin: 0 0 12px;
+  color: inherit;
+  font:
+    750 24px/1.2 Arial,
+    sans-serif;
+}
+.card-share-dialog img:not([hidden]) {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 54dvh;
+  margin: auto;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.card-share-dialog [role="status"] {
+  margin: 7px 0;
+  font-size: 13px;
+}
+.card-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.card-share-dialog button,
+.card-share-actions a {
+  display: inline-block;
+  padding: 8px 13px;
+  border: 1px solid #bcb8c9;
+  border-radius: 7px;
+  background: white;
+  color: #221c34;
+  text-decoration: none;
+  font:
+    600 14px/1.4 Arial,
+    sans-serif;
+  cursor: pointer;
+}
+.card-share-actions :first-child {
+  color: white;
+  background: #3933c9;
+  border-color: #3933c9;
+}
+.card-share-dialog > button {
+  border: 0;
+  margin-top: 10px;
+  padding-left: 0;
+  background: transparent;
+}
+.card-export-stage {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 560px;
+  pointer-events: none;
+}
+.card-export-paper {
+  width: 560px;
+  padding: 20px;
+  background-color: #302ea5;
+  background-image:
+    linear-gradient(#ffffff16 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff16 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: #191625;
+  font-family: Arial, sans-serif;
+}
+.card-export-paper > header,
+.card-export-paper > footer {
+  font:
+    600 15px/1.4 ui-monospace,
+    Menlo,
+    monospace;
+  color: #fffdf8;
+}
+.card-export-paper > header {
+  margin: 0 0 12px;
+}
+.card-export-paper > footer {
+  margin: 12px 0 0;
+}
+.card-export-paper > section,
+.card-export-paper .recap-sheet,
+.card-export-paper .recap-sheet > div,
+.card-export-paper .inner {
+  display: block;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  flex: none;
+  margin: 0;
+}
+.card-export-paper > section {
+  width: 100%;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.card-export-paper .recap-sheet,
+.card-export-paper .inner {
+  padding: 20px;
+}
+.card-export-paper .word-ranks li span {
+  white-space: nowrap;
+  flex: none;
+}
+.card-export-paper .word-ranks li strong {
+  min-width: 0;
+}
+.card-export-paper .recap-sheet > header {
+  margin-bottom: 18px;
+}
+.card-export-paper .inner > * + * {
+  margin-top: 14px !important;
+}
+.card-export-paper .big,
+.card-export-paper .huge {
+  font-size: 54px !important;
+}
+.card-export-paper *,
+.card-export-paper *::before,
+.card-export-paper *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.card-export-paper .c-words .inner {
+  display: flex;
+  gap: 14px;
+}

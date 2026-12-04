@@ -1,7 +1,6 @@
 import type { UnwrappedProfile } from "@/data/unwrappedProfile"
-import { UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 
-import { CardFrame, Headline, pad2, Sub, type UnwrappedCardProps } from "./CardFrame"
+import { CardFrame, Headline, pad2, type UnwrappedCardProps } from "./CardFrame"
 import { BASIS_SOURCES } from "./PersonaCard"
 
 /**
@@ -39,7 +38,11 @@ function ledgerFor(profile: UnwrappedProfile): Array<{ card: string; source: str
           ? `/me/recap: agents[].me.checkpoints, one call per month, ${profile.monthsMissing} of which did not load`
           : "/me/recap: agents[].me.checkpoints, one call per month",
     },
-    { card: "Words", source: "no source: transcript text is not available here" },
+    {
+      card: "Words",
+      source:
+        "user messages and session prompt excerpts; repeated terms counted before language-model analysis",
+    },
     { card: "Skills", source: "/me/recap: agents[].me.skills" },
     { card: "Persona", source: personaSource },
     {
@@ -65,19 +68,9 @@ export function ColophonCard({ profile }: UnwrappedCardProps) {
       index={9}
       mark="square"
       colour="slate"
-      proof={
-        <>
-          Every figure in this deck is rendered from the values those endpoints returned, for{" "}
-          {profile.windowLabel}. No projections, no rankings, no estimates of time saved.
-        </>
-      }
+      proof={`Recap period · ${profile.windowLabel}`}
     >
       <Headline>How this was made.</Headline>
-
-      <Sub>
-        One line per card, naming where its numbers came from. Where two cards use different
-        windows, the card says so rather than this page.
-      </Sub>
 
       <dl
         data-testid="colophon-ledger"
@@ -90,11 +83,6 @@ export function ColophonCard({ profile }: UnwrappedCardProps) {
           </div>
         ))}
       </dl>
-
-      <p className="max-w-prose font-mono text-note leading-6 text-muted">
-        The session that designed this deck is itself a checkpoint in your {UNWRAPPED_YEAR}. It will
-        show up in next year&apos;s.
-      </p>
     </CardFrame>
   )
 }

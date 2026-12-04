@@ -1,0 +1,134 @@
+.rhythm-picker {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  padding: 3px;
+  margin-bottom: 8px;
+  border: 1px solid #bcb9c9;
+  border-radius: 20px;
+  background: #fffdf6;
+}
+.rhythm-picker[hidden] {
+  display: none;
+}
+.rhythm-picker button {
+  padding: 5px 13px;
+  border-radius: 16px;
+  border: 0;
+  cursor: pointer;
+  font:
+    600 13px/1.35 Arial,
+    sans-serif;
+  background: transparent;
+  color: #363341;
+}
+.rhythm-picker button[aria-pressed="true"] {
+  background: #312ec0;
+  color: white;
+}
+.rhythm-plot {
+  margin: 0;
+  padding: 15px 18px 12px;
+  border: 1px solid #c8c4d2;
+  border-radius: 13px;
+  background: #fffdf8;
+  color: #211d32;
+}
+.rhythm-title {
+  margin: 0;
+  font:
+    750 20px/1.2 Arial,
+    sans-serif;
+  letter-spacing: -0.035em;
+}
+.rhythm-period,
+.rhythm-readout {
+  margin: 4px 0 0;
+  color: #514e60;
+  font:
+    12px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+}
+.rhythm-body {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 8px;
+  margin-top: 16px;
+}
+.rhythm-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  font:
+    11px/1 ui-monospace,
+    Menlo,
+    monospace;
+  color: #615c70;
+}
+.rhythm-bars {
+  display: flex;
+  align-items: stretch;
+  height: 106px;
+  border-bottom: 1px solid #9b96a7;
+  background: linear-gradient(to bottom, #dedbe5 1px, transparent 1px) 0 0/100% 50%;
+}
+.rhythm-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.rhythm-bar span {
+  width: 72%;
+  max-width: 76px;
+  background: #9a89f6;
+  border-radius: 3px 3px 0 0;
+}
+.rhythm-bar[aria-pressed="true"] span {
+  background: #3933c9;
+}
+.rhythm-bar:focus-visible,
+.rhythm-picker button:focus-visible {
+  outline: 2px solid #19132c;
+  outline-offset: 1px;
+}
+.rhythm-axis {
+  display: flex;
+  margin: 6px 0 0 40px;
+}
+.rhythm-axis span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  font:
+    10px/1.2 ui-monospace,
+    Menlo,
+    monospace;
+  color: #514e60;
+}
+.rhythm-readout {
+  margin: 12px 0 0;
+  color: #332c9b;
+  font-weight: 650;
+}
+
+@media (max-width: 640px) {
+  .recap-sheet:has(.rhythm-plot) > div {
+    flex: none;
+    overflow: visible;
+  }
+  .recap-sheet:has(.rhythm-plot) {
+    gap: 16px;
+  }
+  .recap-sheet:has(.rhythm-plot) > div > div {
+    gap: 16px;
+  }
+}

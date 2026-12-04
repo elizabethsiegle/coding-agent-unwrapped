@@ -149,14 +149,17 @@
   /* The deck scrolls card to card inside its own track; the page itself never scrolls. The
      centring is what the card's height cap leans on. */
   body {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+    display: grid;
+    height: 100dvh;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     overflow: hidden;
   }
 
   #root {
-    display: contents;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
+    align-items: center;
   }
 }
 
