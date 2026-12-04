@@ -138,6 +138,14 @@ refresh token before an upstream read; when that fails, the deck asks the visito
 again rather than showing a failure. No operator action is needed, and there is no shared
 credential to rotate.
 
+## Repository sync
+
+Push `main` to GitHub or Entire. The [sync workflow](https://github.com/elizabethsiegle/coding-agent-unwrapped/actions/workflows/sync-entire.yml) runs on GitHub pushes to `main` and checks both repositories every ten minutes. It copies new commits and Entire session checkpoints in either direction. Checkpoint transcripts are public on GitHub.
+
+To record future Codex or Claude Code sessions in a fresh checkout, run `entire enable --local --agent codex` or `entire enable --local --agent claude-code`. Pushing the recorded checkpoints to either host starts the same sync process.
+
+If both copies of a ref have independent commits, the workflow reports the conflict. Merge the changes and push the result to resume syncing that ref. To remove a checkpoint from both hosts, pause the workflow before deleting both copies.
+
 ## Running it
 
 ```sh

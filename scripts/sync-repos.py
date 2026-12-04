@@ -20,8 +20,10 @@ def is_ancestor(older, newer):
 
 def sync(left, right):
     refs = {remote: remote_refs(remote) for remote in (left, right)}
-    changed = sorted(ref for ref in refs[left].keys() | refs[right].keys()
-                     if refs[left].get(ref) != refs[right].get(ref))
+    changed = sorted(
+        ref for ref in refs[left].keys() | refs[right].keys()
+        if refs[left].get(ref) != refs[right].get(ref)
+    )
     if not changed:
         print("Main and session checkpoints match.")
         return
@@ -34,11 +36,11 @@ def sync(left, right):
     updates = {left: [], right: []}
     conflicts = []
     for ref in changed:
-        a, b = refs[left].get(ref), refs[right].get(ref)
-        if b is None or (a and is_ancestor(b, a)):
-            updates[right].append(f"{a}:{ref}")
-        elif a is None or is_ancestor(a, b):
-            updates[left].append(f"{b}:{ref}")
+        left_tip, right_tip = refs[left].get(ref), refs[right].get(ref)
+        if right_tip is None or (left_tip and is_ancestor(right_tip, left_tip)):
+            updates[right].append(f"{left_tip}:{ref}")
+        elif left_tip is None or is_ancestor(left_tip, right_tip):
+            updates[left].append(f"{right_tip}:{ref}")
         else:
             conflicts.append(ref)
 
@@ -50,4 +52,6 @@ def sync(left, right):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit("Usage: sync-repos.py REMOTE REMOTE")
     sync(*sys.argv[1:])
