@@ -146,6 +146,12 @@ To record future Codex or Claude Code sessions in a fresh checkout, run `entire 
 
 If both copies of a ref have independent commits, the workflow reports the conflict. Merge the changes and push the result to resume syncing that ref. To remove a checkpoint from both hosts, pause the workflow before deleting both copies.
 
+## Entire Brain
+
+In a fresh clone of the native Entire repo, run `entire brain setup` to index the code, docs and recorded sessions. Run `entire brain connect` to sync project memories with the private Entire repo.
+
+Use `entire brain recall "Why are session checkpoints public?"` to retrieve the sharing decision, or `entire brain inspect code ShareComposer` to find the component that exports a card.
+
 ## Running it
 
 ```sh
