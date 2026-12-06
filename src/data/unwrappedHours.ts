@@ -21,7 +21,7 @@ const SMALL_HOURS = [1, 2, 3, 4, 5]
 
 /**
  * Hour-of-day profile. Reads only hour and value from the hourly rows, and
- * peak session length only from stats.continuity_hours (never wall clock).
+ * the longest-stretch estimate only from stats.continuity_hours (never wall clock).
  */
 export function deriveHours(
   hourly: Array<Pick<HourlyContribution, "hour" | "value">>,

@@ -19,7 +19,7 @@ import { ApiError } from "@/lib/api/client"
 /** The twelve month windows of the covered year. Constant, so it is built once. */
 const YEAR_MONTHS = monthWindows(
   `${UNWRAPPED_YEAR}-01-01T00:00:00Z`,
-  `${UNWRAPPED_YEAR}-12-31T23:59:59Z`,
+  `${UNWRAPPED_YEAR + 1}-01-01T00:00:00Z`,
 )
 
 /** A read that needs a sign-in the visitor does not have. Not a fault: they just signed out. */
@@ -46,10 +46,10 @@ function Routed({ signInError }: { signInError: string | null }) {
   const { data: viewer } = useSuspenseQuery(viewerQueryOptions())
 
   useEffect(() => {
-    document.title = viewer.handle
-      ? `@${viewer.handle} — Coding Agent Unwrapped`
+    document.title = viewer.displayName
+      ? `${viewer.displayName} — Coding Agent Unwrapped`
       : "Coding Agent Unwrapped"
-  }, [viewer.handle])
+  }, [viewer.displayName])
 
   if (!viewer.handle) {
     return (
@@ -76,9 +76,8 @@ function Booting() {
 }
 
 function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
-  // In owner mode nobody signed in, so "Sign out" would offer to end a session that does not
-  // exist. What a reader actually wants there is their own year.
-  const owned = viewer.mode === "owner"
+  // Hosted production always presents the signed-in visitor, never an owner fallback.
+  const owned = false
   const signInAvailable = viewer.signInAvailable
 
   return (
@@ -88,7 +87,9 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
           <h1 className="font-text text-lg leading-tight font-semibold text-default">
             Coding Agent Unwrapped
           </h1>
-          <p className="min-w-0 break-all font-mono text-sm text-muted">@{handle}</p>
+          {viewer.displayName && (
+            <p className="min-w-0 break-all font-mono text-sm text-muted">{viewer.displayName}</p>
+          )}
         </div>
         <span className="shrink-0">
           {owned ? (
@@ -101,12 +102,14 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
               </a>
             ) : null
           ) : (
-            <a
-              href="/auth/logout"
-              className="font-mono text-note text-muted underline-offset-4 hover:text-default hover:underline"
-            >
-              Sign out
-            </a>
+            <form action="/auth/logout" method="POST">
+              <button
+                type="submit"
+                className="font-mono text-note text-muted underline-offset-4 hover:text-default hover:underline"
+              >
+                Sign out
+              </button>
+            </form>
           )}
         </span>
       </header>
@@ -119,7 +122,7 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
         shouldLog={(error) => !needsSignIn(error)}
         renderError={(error, retry) => <LoadFailure error={error} retry={retry} />}
       >
-        <UnwrappedBody handle={handle} personal={!owned} />
+        <UnwrappedBody handle={handle} displayName={viewer.displayName} personal={!owned} />
       </SuspenseQueryBoundary>
     </main>
   )
@@ -164,7 +167,15 @@ function LoadFailure({ error, retry }: { error: Error; retry: () => void }) {
   )
 }
 
-function UnwrappedBody({ handle, personal }: { handle: string; personal: boolean }) {
+function UnwrappedBody({
+  handle,
+  displayName,
+  personal,
+}: {
+  handle: string
+  displayName?: string
+  personal: boolean
+}) {
   const { data: recap } = useSuspenseQuery(unwrappedWindowQueryOptions(handle, UNWRAPPED_YEAR))
   const monthRecaps = useSuspenseQueries({
     queries: YEAR_MONTHS.map((w) => unwrappedMonthQueryOptions(handle, w)),
@@ -174,11 +185,9 @@ function UnwrappedBody({ handle, personal }: { handle: string; personal: boolean
   const { data: activity } = useSuspenseQuery(unwrappedActivityQueryOptions(handle, timezone))
 
   const profile = useMemo(() => {
-    // The optional read is unwrapped once, here, so a card can never reach a figure without
-    // passing the fact that its source is missing.
     const hours = activity.ok ? activity.data : null
     return buildProfile({
-      handle: `@${handle}`,
+      handle: displayName ?? "",
       recap,
       months: YEAR_MONTHS.map((w, i) => ({
         label: w.label,
@@ -188,12 +197,10 @@ function UnwrappedBody({ handle, personal }: { handle: string; personal: boolean
       hourly: hours?.hourly_contributions ?? [],
       hourStats: hours ? { continuity_hours: hours.stats.continuity_hours } : undefined,
       hoursUnavailable: hours === null,
-      // From the dates the response actually covers: the server caps checkpoints, so the
-      // requested timeframe is not proof of coverage.
       hoursWindowLabel: formatHoursWindowLabel(hours?.hourly_contributions ?? []),
       timezone,
     })
-  }, [handle, recap, monthRecaps, activity, timezone])
+  }, [displayName, recap, monthRecaps, activity, timezone])
 
   return <UnwrappedDeck profile={profile} personal={personal} />
 }

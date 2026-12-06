@@ -6,6 +6,7 @@ import { request } from "@/lib/api/client"
 export interface Viewer {
   /** The signed-in account's Entire username, or null when nobody is signed in. */
   handle: string | null
+  displayName?: string
   /**
    * False until the login server confirms it knows this deck's client id and this origin's
    * callback. The landing page says so rather than offering a button that dead-ends on a

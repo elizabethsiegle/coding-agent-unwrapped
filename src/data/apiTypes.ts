@@ -58,7 +58,7 @@ export interface HourlyContribution {
 /** GET /api/v1/me/activity */
 export interface ActivityResponse {
   stats: {
-    /** Median length of an unbroken working stretch, in hours. Never wall clock. */
+    /** Estimate of the longest unbroken working stretch, in hours. Not a median or wall clock. */
     continuity_hours: number
   }
   hourly_contributions: HourlyContribution[]

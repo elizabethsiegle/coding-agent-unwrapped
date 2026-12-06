@@ -47,7 +47,7 @@ export function resolveTimezone(): string {
 }
 
 /**
- * Splits [since, until] into the UTC calendar months that overlap it (whole months, not
+ * Splits [since, until) into the UTC calendar months that overlap it (whole months, not
  * clipped to the bounds). Labels are single-letter month initials and intentionally
  * collide (March/May, June/July, April/August).
  * Returns [] when the bounds are invalid or until <= since.
@@ -57,7 +57,7 @@ export function monthWindows(since: string, until: string): RecapWindow[] {
   const end = new Date(until)
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) return []
 
-  const lastKey = toUtcMonthKey(end)
+  const lastKey = toUtcMonthKey(end.getTime() - 1)
   const windows: RecapWindow[] = []
   for (let key = toUtcMonthKey(start); key <= lastKey; key = addMonthsToKey(key, 1)) {
     const monthStart = new Date(`${key}-01T00:00:00.000Z`)
@@ -65,7 +65,7 @@ export function monthWindows(since: string, until: string): RecapWindow[] {
     windows.push({
       label: MONTH_INITIALS[Number(key.slice(5, 7)) - 1]!,
       since: monthStart.toISOString(),
-      until: new Date(nextStart.getTime() - 1).toISOString(),
+      until: nextStart.toISOString(),
     })
   }
   return windows
@@ -142,7 +142,7 @@ async function fetchRecap(since: string, until: string, signal?: AbortSignal) {
 /** The one read the deck cannot do without, so the only one still allowed to throw. */
 export function unwrappedWindowQueryOptions(handle: string, year: number) {
   const since = `${year}-01-01T00:00:00Z`
-  const until = `${year}-12-31T23:59:59Z`
+  const until = `${year + 1}-01-01T00:00:00Z`
   return queryOptions({
     queryKey: recapKey(handle, since, until),
     queryFn: ({ signal }) => fetchRecap(since, until, signal),
@@ -168,8 +168,8 @@ type ActivityTimeframe =
 const ACTIVITY_TIMEFRAME = "last-6-months" satisfies ActivityTimeframe
 /** Row cap sent upstream. The Worker clamps to the same ceiling, so neither side can widen it. */
 const ACTIVITY_LIMIT = 2000
-// The server caps aggregation at this many checkpoints, so the requested timeframe is only an
-// upper bound on coverage. The real coverage is read from the response dates.
+// The requested timeframe is only an upper bound on coverage: the hours label is derived from
+// the dates of the rows that come back.
 
 // The only permitted activity read: hourly_contributions and stats.continuity_hours.
 // Its key carries the browser timezone, so the server cannot prefetch it. The URL and the row

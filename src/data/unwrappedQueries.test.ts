@@ -20,11 +20,19 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
 }))
 
 describe("monthWindows", () => {
+  it("uses twelve half-open calendar months and the exclusive annual end", () => {
+    const windows = monthWindows("2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z")
+    expect(windows).toHaveLength(12)
+    expect(windows[0]!.until).toBe("2026-02-01T00:00:00.000Z")
+    expect(windows[11]!.until).toBe("2027-01-01T00:00:00.000Z")
+    expect(unwrappedWindowQueryOptions(HANDLE, 2026).queryKey[0].until).toBe("2027-01-01T00:00:00Z")
+  })
+
   it("splits a multi-month span into UTC calendar months", () => {
     const w = monthWindows("2026-04-11T00:00:00Z", "2026-11-10T23:59:59Z")
     expect(w).toHaveLength(8)
     expect(w[0]).toMatchObject({ label: "A", since: "2026-04-01T00:00:00.000Z" })
-    expect(w[7].until).toBe("2026-11-30T23:59:59.999Z")
+    expect(w[7].until).toBe("2026-12-01T00:00:00.000Z")
   })
 
   it("returns exactly one bucket for a span inside one month", () => {

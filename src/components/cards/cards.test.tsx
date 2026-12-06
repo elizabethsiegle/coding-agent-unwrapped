@@ -462,6 +462,12 @@ describe("the ten cards", () => {
     expect(screen.getByTestId("words-proof")).toHaveTextContent("Llama")
   })
 
+  it("never shows the recorded analysis to a personal visitor whose name matches the fixture", () => {
+    render(<WordsCard profile={{ ...referenceProfile, handle: "elizabethsiegle" }} personal />)
+    expect(screen.queryByText("commit and push")).toBeNull()
+    expect(screen.getByRole("button", { name: "Analyze my words" })).toBeEnabled()
+  })
+
   it("offers a visitor their own analysis", () => {
     render(<WordsCard profile={{ ...referenceProfile, handle: "another-account" }} personal />)
     expect(screen.queryByText("commit and push")).toBeNull()

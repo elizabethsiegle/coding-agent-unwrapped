@@ -1,7 +1,5 @@
-import { TokenConsole } from "@/components/TokenConsole"
 import { UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 
-/** A CLI token also works on deployments without a registered OAuth client. */
 export function LandingPage({
   signInAvailable,
   signInProblem,
@@ -13,8 +11,6 @@ export function LandingPage({
   /** An `?error=` the login server or the callback handed back, if any. */
   error: string | null
 }) {
-  const tokenForm = <TokenConsole compact={signInAvailable} />
-
   return (
     <main className="pass-page">
       <div className="entry-pass">
@@ -44,20 +40,9 @@ export function LandingPage({
               <a href="/auth/login" className="pass-button inline-flex items-center">
                 Sign in with Entire
               </a>
-              <details className="mt-6 border-t border-subtle pt-4">
-                <summary className="w-fit cursor-pointer py-1 text-body text-default underline-offset-4 hover:underline">
-                  Use a CLI token instead
-                </summary>
-                <div className="mt-3">{tokenForm}</div>
-              </details>
             </>
           ) : (
-            <section aria-labelledby="cli-heading">
-              <h2 id="cli-heading" className="pass-heading">
-                Sign in with the CLI
-              </h2>
-              {tokenForm}
-            </section>
+            <h2 className="pass-heading">Browser sign-in is unavailable.</h2>
           )}
 
           {signInProblem ? (
@@ -75,7 +60,7 @@ export function LandingPage({
 }
 
 const MESSAGES: Record<string, string> = {
-  client_unknown: "Entire could not verify this app. Use a CLI token to sign in.",
+  client_unknown: "Entire could not verify this app. Please try again later.",
   access_denied: "You cancelled sign-in. Your account is still signed out.",
   expired: "Your sign-in link expired. Sign in again to get a new link.",
   exchange_failed: "Entire could not finish signing you in. Please try again.",

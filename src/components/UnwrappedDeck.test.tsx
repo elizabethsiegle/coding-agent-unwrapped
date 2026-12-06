@@ -40,6 +40,11 @@ describe("the waiting note", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Waiting for your Entire recap")
   })
 
+  it("shows a ten-card progress track while loading", () => {
+    render(<UnwrappedDeckSkeleton />)
+    expect(screen.getByLabelText("Progress").children).toHaveLength(10)
+  })
+
   it("holds the deck's shape from the first paint, so nothing shoves when the cards arrive", () => {
     render(<UnwrappedDeckSkeleton />)
     expect(screen.getByTestId("unwrapped-skeleton")).toBeInTheDocument()

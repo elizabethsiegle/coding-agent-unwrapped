@@ -1,11 +1,22 @@
 # Coding Agent Unwrapped
 
-A year of coding-agent work, read back one card at a time. Sign in with Entire, get ten cards:
-totals, calendar rhythm, hours, which agents showed up and when, skills, a persona, and a share
-card you can export as a PNG.
+A year of coding-agent work, read back one card at a time.
 
-Lifted out of the Entire monorepo so it can stand on its own origin. The derivations and their
-tests came across intact; what changed is how it authenticates and what it can therefore read.
+## Hosted baseline policy
+
+The default, staging and production configurations use `worker/staging.ts`, a static-only
+boundary. Only clean `GET /api/me` returns `{handle:null,mode:null,signInAvailable:false}`;
+all other `/api/*` and `/auth/*` requests return 403. Dynamic responses are private and
+not cached. Assets, including the standalone recorded deck, remain available unchanged.
+Credentials, cookies and enable flags cannot enable hosted sign-in or private reads.
+
+UI/data parity and closed staging/production profile isolation are prepared, not enabled
+authentication. Production is separately named, disabled and has no KV, AI or routes.
+No session tickets are implemented in this cut. The legacy `worker/index.ts` and
+`worker/auth.ts` remain for reference but are not imported by the hosted Worker.
+
+The sections below describe that **legacy router and deck capabilities**, not available
+hosted functionality. The Running it section uses the guarded entrypoint, not that router.
 
 ## Where it reads from
 
@@ -158,19 +169,17 @@ Use `entire brain recall "Why are session checkpoints public?"` to retrieve the 
 entire repo clone /et/trails-showcase/coding-agent-unwrapped
 cd coding-agent-unwrapped
 npm ci
-cp .dev.vars.example .dev.vars    # ENTIRE_CLIENT_ID, or ENTIRE_TOKEN, or both
 npm run build
 npx wrangler dev                  # Worker + built assets on :8787
 ```
 
-`.dev.vars` is gitignored. For the Vite dev server with hot reload, run `npx wrangler dev` in
+No credentials are needed for this static-only baseline. For hot reload, run `npx wrangler dev` in
 one shell and `npm run dev` in another; Vite proxies `/api` to the Worker.
 
 ```sh
 npm test          # app and Worker tests
 npm run typecheck # app and Worker, separately
 npm run build     # typecheck, then Vite build to dist/
-npm run deploy    # build, then wrangler deploy
 ```
 
 ## What a visitor can see

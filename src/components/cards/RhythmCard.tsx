@@ -73,7 +73,7 @@ export function RhythmCard({ profile }: UnwrappedCardProps) {
           : `${streak.days} ${streak.days === 1 ? "day" : "days"} to ${formatCalendarDate(streak.endedOn, "dateGB")}`,
     },
     {
-      label: "Peak session length",
+      label: "Longest stretch (est.)",
       value:
         hours.peakSessionHours === null
           ? // Both read null, so the row has to name which null this is.

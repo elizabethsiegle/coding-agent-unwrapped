@@ -9,7 +9,9 @@ import { CardFrame, Headline, Sub, type UnwrappedCardProps } from "./CardFrame"
 
 export function WordsCard({ profile, personal = false }: UnwrappedCardProps) {
   const snapshot =
-    profile.handle.replace(/^@/, "").toLowerCase() === "elizabethsiegle" ? recorded : null
+    !personal && profile.handle.replace(/^@/, "").toLowerCase() === "elizabethsiegle"
+      ? recorded
+      : null
   const [live, setLive] = useState<WordAnalysis | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
