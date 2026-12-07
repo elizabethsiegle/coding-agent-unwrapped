@@ -818,6 +818,16 @@ describe("hosted recap", () => {
       expect((await worker.fetch(request(window(since!, until!), cookie), env())).status).toBe(200)
   })
 
+  it("canonicalizes date-only same-instant input in the upstream URL", async () => {
+    const { cookie } = await login()
+    upstream(() => json(upstreamBody()))
+    const res = await worker.fetch(request(window("2026-01-01", "2027-01-01"), cookie), env())
+    expect(res.status).toBe(200)
+    expect(String(recapCalls()[0]![0])).toBe(
+      `${active.apis.us}/api/v1/me/recap?since=${encodeURIComponent(SINCE)}&until=${encodeURIComponent(UNTIL)}`,
+    )
+  })
+
   it.each([
     ["2025 year", window("2025-01-01T00:00:00.000Z", SINCE)],
     ["inclusive year end", window(SINCE, "2026-12-31T23:59:59Z")],
@@ -829,6 +839,9 @@ describe("hosted recap", () => {
     ["duplicate param", window() + "&since=" + SINCE],
     ["missing until", `/api/recap?since=${encodeURIComponent(SINCE)}`],
     ["december 2025", window("2025-12-01T00:00:00.000Z", SINCE)],
+    ["13 months from december 2025", window("2025-12-01T00:00:00.000Z", UNTIL)],
+    ["since not first of month", window("2026-01-15T00:00:00.000Z", "2026-02-01T00:00:00.000Z")],
+    ["since not at midnight", window("2026-01-01T05:00:00.000Z", "2026-02-01T00:00:00.000Z")],
   ])("denies %s before ticket or network", async (_name, path) => {
     const { cookie } = await login()
     const before = network.mock.calls.length
