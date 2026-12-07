@@ -62,9 +62,10 @@ function get(path: string, cookie?: string): Request {
 
 beforeEach(() => {
   sessions = kv()
-  upstream = vi.fn(async (input: RequestInfo | URL) => {
+  upstream = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const href = String(input)
     if (href.includes("openid-configuration")) {
+      expect.soft(new Request(input, init).redirect).toBe("follow")
       return new Response(JSON.stringify(DISCOVERY), { status: 200 })
     }
     // The client preflight: a login server that knows the client answers with a redirect
@@ -73,9 +74,11 @@ beforeEach(() => {
       return new Response(null, { status: 302, headers: { location: `${ISSUER}/login` } })
     }
     if (href.includes("/userinfo")) {
+      expect.soft(new Request(input, init).redirect).toBe("follow")
       return new Response(JSON.stringify({ preferred_username: "someone" }), { status: 200 })
     }
     if (href.includes("/oauth/token")) {
+      expect.soft(new Request(input, init).redirect).toBe("follow")
       return new Response(
         JSON.stringify({ access_token: "fresh", refresh_token: "r2", expires_in: 3600 }),
         { status: 200 },

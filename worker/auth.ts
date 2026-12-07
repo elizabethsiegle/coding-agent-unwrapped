@@ -110,7 +110,9 @@ let cachedDiscovery: { issuer: string; value: Discovery } | null = null
  */
 async function discover(issuer: string, hosted?: Profile): Promise<Discovery> {
   if (!hosted && cachedDiscovery?.issuer === issuer) return cachedDiscovery.value
-  const res = await fetch(`${issuer}/.well-known/openid-configuration`, { redirect: "manual" })
+  const res = await fetch(`${issuer}/.well-known/openid-configuration`, {
+    redirect: hosted ? "manual" : "follow",
+  })
   if (!res.ok) throw new Error(`Discovery failed with ${res.status}`)
   const value = (await res.json()) as Discovery
   if (
@@ -262,7 +264,7 @@ export async function completeLogin(env: AuthEnv, url: URL, request?: Request): 
 
   const { token_endpoint, userinfo_endpoint } = await discover(issuerOf(env), env[HOSTED_POLICY])
   const tokenRes = await fetch(token_endpoint, {
-    redirect: "manual",
+    redirect: env[HOSTED_POLICY] ? "manual" : "follow",
     ...(env[HOSTED_POLICY] ? { signal: AbortSignal.timeout(4000) } : {}),
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -338,7 +340,7 @@ async function fetchHandle(
   subject?: string,
 ): Promise<string | null> {
   const res = await fetch(userinfoEndpoint, {
-    redirect: "manual",
+    redirect: subject !== undefined ? "manual" : "follow",
     ...(subject !== undefined ? { signal: AbortSignal.timeout(4000) } : {}),
     headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
   })
