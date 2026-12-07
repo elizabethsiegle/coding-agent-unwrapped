@@ -1,0 +1,950 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs"
+import ts from "typescript"
+import { EncryptJWT, exportPKCS8, generateKeyPair, jwtDecrypt, jwtVerify } from "jose"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { completeLogin, HOSTED_POLICY, startLogin } from "./auth"
+import { PROFILES, type Profile } from "./deployment"
+import worker from "./staging"
+
+const HOST = "https://unwrapped.partial.to"
+const ISSUER = "https://us.auth.partial.to"
+let active: Profile
+let endpointIssuer: string | undefined
+const ACTIVITY = "/api/activity"
+const ME = "/api/me"
+let store: Map<string, string>
+let network: ReturnType<typeof vi.fn>
+let kv: KVNamespace
+let home: string, lifetime: number, tokenLifetime: number, handle: string
+let redirect: string, used: boolean
+let profile: unknown, profileStatus: number
+let assertionKey: string, publicKey: CryptoKey, cookieKey: Uint8Array
+let replacement: string | undefined, ticketFailure: string | undefined
+let tokenClaims: Record<string, unknown>, delayed: boolean
+let bootstrapFailure: string | undefined
+const accessToken = () =>
+  `header.${btoa(
+    JSON.stringify({
+      iss: active.issuer,
+      aud: active.issuer,
+      client_id: active.clientId,
+      sub: handle,
+      exp: Math.floor(Date.now() / 1000) + lifetime,
+      home_jurisdiction: home,
+      ...tokenClaims,
+    }),
+  )}.signature`
+async function unseal(cookie: string) {
+  return (
+    await jwtDecrypt(cookie.split("=")[1]!, cookieKey, {
+      issuer: active.issuer,
+      audience: active.origin,
+      keyManagementAlgorithms: ["dir"],
+      contentEncryptionAlgorithms: ["A256GCM"],
+    })
+  ).payload
+}
+async function reseal(cookie: string, overrides: Record<string, unknown>) {
+  return (
+    "__Host-uw_session=" +
+    (await new EncryptJWT({ ...(await unseal(cookie)), ...overrides })
+      .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+      .encrypt(cookieKey))
+  )
+}
+const json = (body: unknown) => Response.json(body)
+function request(path: string, cookie = "", origin = active.origin, method = "GET") {
+  return new Request(origin + path, { method, headers: { cookie, origin } })
+}
+function env(overrides: Record<string, unknown> = {}) {
+  return {
+    DEPLOYMENT_PROFILE: active.name,
+    SESSIONS: kv,
+    [active.sessionsBinding]: kv,
+    [active.enabledVar]: "true",
+    ENTIRE_ISSUER: active.issuer,
+    ENTIRE_CLIENT_ID: active.clientId,
+    [`${active.name.toUpperCase()}_ASSERTION_KEY`]: assertionKey,
+    [`${active.name.toUpperCase()}_COOKIE_KEY`]: btoa(String.fromCharCode(...cookieKey)),
+    ENTIRE_TOKEN: "owner-secret",
+    ENTIRE_API_BASE_URL: "https://evil.example",
+    ASSETS: { fetch: async () => new Response("static") },
+    ...overrides,
+  }
+}
+async function login(issuer = `&iss=${active.issuer}`) {
+  const start = await worker.fetch(request("/auth/login"), env())
+  expect(start.status).toBe(302)
+  const state = new URL(start.headers.get("location")!).searchParams.get("state")!
+  const binding = start.headers.get("set-cookie")?.split(";")[0] ?? ""
+  const path = `/auth/callback?code=provider-code&state=${state}${issuer}`
+  const flows = new Map(store)
+  const finish = await worker.fetch(request(path, binding), env())
+  return {
+    flows,
+    finish,
+    path,
+    binding,
+    cookie: finish.headers.get("set-cookie")?.split(";")[0] ?? "",
+  }
+}
+beforeEach(async () => {
+  const keys = await generateKeyPair("EdDSA", { extractable: true })
+  assertionKey = await exportPKCS8(keys.privateKey)
+  publicKey = keys.publicKey
+  cookieKey = crypto.getRandomValues(new Uint8Array(32))
+  active = PROFILES.staging
+  replacement = ticketFailure = bootstrapFailure = undefined
+  tokenClaims = {}
+  delayed = false
+  endpointIssuer = undefined
+  store = new Map()
+  home = "us"
+  profile = { global: { displayName: "Ada Lovelace" }, private: "profile-secret" }
+  profileStatus = 200
+  lifetime = 28800
+  tokenLifetime = 28800
+  handle = "alice"
+  redirect = ""
+  used = false
+  kv = {
+    get: vi.fn(async (key: string) => JSON.parse(store.get(key) ?? "null")),
+    put: vi.fn(async (key: string, value: string) => {
+      store.set(key, value)
+    }),
+    delete: vi.fn(async (key: string) => {
+      store.delete(key)
+    }),
+  } as unknown as KVNamespace
+  network = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("openid-configuration")) {
+      const issuer = endpointIssuer ?? active.issuer
+      return json({
+        authorization_endpoint: issuer + "/authorize",
+        token_endpoint: issuer + "/oauth/token",
+        userinfo_endpoint: issuer + "/userinfo",
+      })
+    }
+    if (url.includes("/authorize")) return new Response(null, { status: 302 })
+    if (url.includes("/oauth/token")) {
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      if (used) return new Response(null, { status: 400 })
+      used = true
+      return json({
+        access_token: accessToken(),
+        refresh_token: bootstrapFailure === "refresh" ? undefined : "never-store",
+        expires_in: tokenLifetime,
+      })
+    }
+    if (url.includes("/api/auth/session/")) {
+      expect(init?.method).toBe("POST")
+      expect(init?.redirect).toBe("manual")
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      const form = new URLSearchParams(String(init?.body))
+      expect(form.get("client_id")).toBe(active.clientId)
+      expect(form.get("client_assertion_type")).toBe(
+        "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      )
+      expect(form.has("client_secret")).toBe(false)
+      expect(init?.headers).not.toHaveProperty("authorization")
+      const { payload, protectedHeader } = await jwtVerify(
+        form.get("client_assertion")!,
+        publicKey,
+        {
+          issuer: active.clientId,
+          subject: active.clientId,
+          audience: active.issuer,
+          algorithms: ["EdDSA"],
+        },
+      )
+      expect(protectedHeader.alg).toBe("EdDSA")
+      expect(payload.exp! - payload.iat!).toBe(60)
+      expect(payload.jti).toMatch(/^[0-9a-f-]{36}$/)
+      if (ticketFailure)
+        return new Response(JSON.stringify({ error: ticketFailure }), { status: 401 })
+      if (url.endsWith("/revoke")) return new Response(null)
+      if (delayed && url.endsWith("/token"))
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 7200000)
+      if (url.endsWith("/swap")) expect(form.get("refresh_token")).toBe("never-store")
+      if (url.endsWith("/swap") && bootstrapFailure === "swap") tokenClaims.sub = "stranger"
+      return json({
+        access_token: accessToken(),
+        token_type: "Bearer",
+        expires_in: lifetime,
+        ...(url.endsWith("/swap")
+          ? { handle: "ents_predecessor" }
+          : replacement
+            ? { handle: replacement }
+            : {}),
+      })
+    }
+    if (redirect && url.includes(redirect))
+      return new Response(null, { status: 302, headers: { location: "https://evil.example" } })
+    if (url.endsWith("/userinfo")) {
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      return json({
+        preferred_username: handle,
+        sub: bootstrapFailure === "userinfo" ? "stranger" : handle,
+      })
+    }
+    if (url === active.issuer + "/api/v1/me") {
+      expect(init?.redirect).toBe("manual")
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      expect(init?.headers).toMatchObject({
+        authorization: expect.stringContaining("Bearer header."),
+      })
+      if (profileStatus === 0) throw new DOMException("Timed out", "TimeoutError")
+      return new Response(JSON.stringify(profile), {
+        status: profileStatus,
+        headers: { "content-type": "application/json", location: "https://evil.example" },
+      })
+    }
+    throw new Error("Unexpected non-auth fetch: " + url)
+  })
+  vi.stubGlobal("fetch", network)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+async function expectSignedOut(response: Response) {
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ handle: null, mode: null })
+}
+const spyConsole = () =>
+  (["log", "warn", "error", "info", "debug"] as const).map((method) =>
+    vi.spyOn(console, method).mockImplementation(() => {}),
+  )
+it.each(["ASSERTION_KEY", "COOKIE_KEY"])(
+  "missing, malformed or other-environment %s denies reads but clears admitted logout",
+  async (key) => {
+    const { cookie } = await login()
+    const before = network.mock.calls.length
+    for (const value of [undefined, "malformed"]) {
+      const bindings = env({
+        [`STAGING_${key}`]: value,
+        [`PRODUCTION_${key}`]: env()[`STAGING_${key}`],
+      })
+      const read = await worker.fetch(request(ME, cookie), bindings)
+      expect(read.status).toBe(200)
+      expect(read.headers.get("set-cookie")).toBeNull()
+      expect((await worker.fetch(request("/auth/login"), bindings)).status).toBe(403)
+      expect(await (await worker.fetch(request("/api/me", cookie), bindings)).json()).toEqual({
+        handle: null,
+        mode: null,
+        signInAvailable: false,
+      })
+      const logout = await worker.fetch(request("/auth/logout", cookie, HOST, "POST"), bindings)
+      expect(logout.status).toBe(502)
+      expect(logout.headers.get("set-cookie")).toContain("Max-Age=0")
+      expect(await logout.text()).toContain("revocation could not be confirmed")
+    }
+    expect(network).toHaveBeenCalledTimes(before)
+  },
+)
+it.each(["tampered", "encoding", "missing", "expired", "invalid_handle", "principal_mismatch"])(
+  "logout never confirms %s without Core success",
+  async (failure) => {
+    let { cookie } = await login()
+    if (failure === "tampered") cookie += "tampered"
+    else if (failure === "encoding") cookie = "__Host-uw_session=%"
+    else if (failure === "missing") cookie = ""
+    else if (failure === "expired") vi.spyOn(Date, "now").mockReturnValue(Date.now() + 7200000)
+    else ticketFailure = failure
+    const res = await worker.fetch(request("/auth/logout", cookie, HOST, "POST"), env())
+    expect(res.status).toBe(502)
+    expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+    expect(await res.text()).toContain("revocation could not be confirmed")
+  },
+)
+it.each(["decrypt", "sign"] as const)(
+  "checks expiry after real asynchronous %s before Core fetch",
+  async (phase) => {
+    const { cookie } = await login()
+    const deadline = (await unseal(cookie)).exp! * 1000
+    const original = crypto.subtle[phase]
+    vi.spyOn(crypto.subtle, phase).mockImplementation(async (...args: unknown[]) => {
+      const result = await Reflect.apply(original, crypto.subtle, args)
+      vi.spyOn(Date, "now").mockReturnValue(deadline)
+      return result
+    })
+    const before = network.mock.calls.length
+    const res = await worker.fetch(request(ME, cookie), env())
+    await expectSignedOut(res)
+    expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+    expect(network).toHaveBeenCalledTimes(before)
+  },
+)
+it.each([
+  ["tampered", null],
+  ["oversize", null],
+  ["wrong key", null],
+  ["iss", "https://evil.example"],
+  ["aud", "https://evil.example"],
+  ["ticket", "unknown"],
+  ["sub", ""],
+  ["handle", undefined],
+  ["jti", 7],
+  ["iat", undefined],
+  ["exp", undefined],
+  ["displayName", {}],
+])("refuses invalid sealed cookie %s without Core or KV session access", async (field, value) => {
+  let { cookie } = await login()
+  if (field === "tampered") cookie += "bad"
+  else if (field === "oversize") cookie = "__Host-uw_session=" + "x".repeat(4097)
+  else if (field === "wrong key") cookieKey = crypto.getRandomValues(new Uint8Array(32))
+  else cookie = await reseal(cookie, { [field]: value })
+  const before = network.mock.calls.length
+  vi.mocked(kv.get).mockClear()
+  const res = await worker.fetch(request(ME, cookie), env())
+  await expectSignedOut(res)
+  expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+  expect(network).toHaveBeenCalledTimes(before)
+  expect(kv.get).not.toHaveBeenCalled()
+})
+it.each([
+  [503, { error: "unavailable" }],
+  [503, { error: "invalid_handle" }],
+  [401, { error: "invalid_client" }],
+  [401, { error: "unknown" }],
+  [302, {}],
+  [200, null],
+  [200, { access_token: null }],
+  [200, { token_type: "Basic" }],
+  [200, { expires_in: "invalid" }],
+  [200, { handle: "bad" }],
+  [200, "malformed"],
+  [0, "transport"],
+  [0, "timeout"],
+])("preserves cookie on unavailable protocol response %s/%j", async (status, body) => {
+  const { cookie } = await login()
+  const before = network.mock.calls.length
+  network.mockImplementationOnce(async () => {
+    if (!status)
+      throw new DOMException("Unavailable", body === "timeout" ? "TimeoutError" : "NetworkError")
+    const data =
+      status === 200 && body && typeof body === "object"
+        ? { access_token: accessToken(), token_type: "Bearer", expires_in: 28800, ...body }
+        : body
+    return new Response(body === "malformed" ? "{" : JSON.stringify(data), { status })
+  })
+  const res = await worker.fetch(request("/api/me", cookie), env())
+  expect(res.status).toBe(502)
+  expect(res.headers.get("set-cookie")).toBeNull()
+  expect(await res.json()).toEqual({ error: "unavailable" })
+  expect(network).toHaveBeenCalledTimes(before + 1)
+})
+
+it("hosted callback swaps refresh and never persists account credentials", async () => {
+  const logs = spyConsole()
+  const { cookie, finish } = await login()
+  expect(network.mock.calls.filter(([url]) => String(url).endsWith("/swap"))).toHaveLength(1)
+  const claims = await unseal(cookie)
+  expect(claims).toMatchObject({
+    ticket: "ents_predecessor",
+    sub: "alice",
+    handle: "alice",
+    displayName: "Ada Lovelace",
+  })
+  expect(claims.exp! - claims.iat!).toBe(7200)
+  expect(claims.jti).toBeTruthy()
+  expect(Object.keys(claims).sort()).toEqual([
+    "aud",
+    "displayName",
+    "exp",
+    "handle",
+    "iat",
+    "iss",
+    "jti",
+    "sub",
+    "ticket",
+  ])
+  expect(finish.headers.get("set-cookie")).toContain("HttpOnly; Secure; SameSite=Lax")
+  expect(finish.headers.get("set-cookie")).not.toContain("Domain=")
+  const viewer = await (await worker.fetch(request("/api/me", cookie), env())).text()
+  const persisted = JSON.stringify([...store, logs.map((spy) => spy.mock.calls)]) + viewer
+  for (const secret of ["header.", "never-store", "ents_predecessor"])
+    expect(persisted).not.toContain(secret)
+  logs.forEach((spy) => spy.mockRestore())
+})
+
+it("parallel viewer requests independently resolve the predecessor and preserve every successor deadline", async () => {
+  const { cookie } = await login()
+  const original = await unseal(cookie)
+  replacement = "ents_successor"
+  const before = network.mock.calls.length
+  const responses = await Promise.all(
+    Array.from({ length: 15 }, () => worker.fetch(request(ME, cookie), env())),
+  )
+  expect(responses.map((res) => res.status)).toEqual(Array(15).fill(200))
+  const resolutions = network.mock.calls.slice(before)
+  expect(resolutions).toHaveLength(15)
+  for (const [url, init] of resolutions) {
+    expect(String(url)).toBe(active.issuer + "/api/auth/session/token")
+    expect(new URLSearchParams(String(init?.body)).get("handle")).toBe("ents_predecessor")
+  }
+  for (const res of responses)
+    expect(await unseal(res.headers.get("set-cookie")!.split(";")[0]!)).toMatchObject({
+      ticket: "ents_successor",
+      iat: original.iat,
+      exp: original.exp,
+      jti: original.jti,
+    })
+  const successor = responses[0]!.headers.get("set-cookie")!.split(";")[0]!
+  replacement = undefined
+  expect((await worker.fetch(request(ME, successor), env())).headers.get("set-cookie")).toBeNull()
+  expect(new URLSearchParams(String(network.mock.calls.at(-1)![1]?.body)).get("handle")).toBe(
+    "ents_successor",
+  )
+  replacement = "ents_successor"
+  const responseJson = Response.json.bind(Response)
+  vi.spyOn(Response, "json").mockImplementation((body, init) => {
+    if (body && typeof body === "object" && "signInAvailable" in body)
+      throw new Error("response construction failed")
+    return responseJson(body, init)
+  })
+  const failure = await worker.fetch(request(ME, cookie), env())
+  expect(failure.status).toBe(502)
+  expect(await unseal(failure.headers.get("set-cookie")!.split(";")[0]!)).toMatchObject({
+    ticket: "ents_successor",
+    exp: original.exp,
+    jti: original.jti,
+  })
+})
+it("rejects Core delayed past the original deadline before any account API use", async () => {
+  const { cookie } = await login()
+  replacement = "ents_successor"
+  delayed = true
+  const before = network.mock.calls.length
+  const res = await worker.fetch(request(ME, cookie), env())
+  await expectSignedOut(res)
+  expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+  expect(network.mock.calls.slice(before).map(([url]) => String(url))).toEqual([
+    ISSUER + "/api/auth/session/token",
+  ])
+  vi.restoreAllMocks()
+})
+it.each(["invalid_client", "unavailable", "unknown"])(
+  "preserves a valid cookie on %s",
+  async (error) => {
+    const { cookie } = await login()
+    ticketFailure = error
+    const res = await worker.fetch(request("/api/me", cookie), env())
+    expect(res.status).toBe(502)
+    expect(res.headers.get("set-cookie")).toBeNull()
+  },
+)
+it.each([
+  "invalid_handle",
+  "account suspended",
+  "account removed",
+  "account not active",
+  "principal_mismatch",
+])("clears known ended %s", async (error) => {
+  const { cookie } = await login()
+  ticketFailure = error
+  const res = await worker.fetch(request(ME, cookie), env())
+  await expectSignedOut(res)
+  expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+})
+it.each([undefined, "invalid_client", "unavailable"])(
+  "logout directly revokes and truthfully reports %s",
+  async (error) => {
+    const { cookie } = await login()
+    ticketFailure = error
+    const before = network.mock.calls.length
+    for (let i = 0; i < 2; i++) {
+      const res = await worker.fetch(request("/auth/logout", cookie, HOST, "POST"), env())
+      expect(res.status).toBe(error ? 502 : 302)
+      expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+      if (error) expect(await res.text()).toContain("revocation could not be confirmed")
+    }
+    expect(network.mock.calls.slice(before).map(([url]) => String(url))).toEqual(
+      Array(2).fill(ISSUER + "/api/auth/session/revoke"),
+    )
+  },
+)
+it.each([
+  ["iss", "https://evil.example"],
+  ["aud", "https://evil.example"],
+  ["client_id", "other"],
+  ["sub", "stranger"],
+  ["exp", 0],
+  ["exp", "invalid"],
+  ["home_jurisdiction", "unknown"],
+  ...["iss", "aud", "client_id", "sub", "exp", "home_jurisdiction"].map(
+    (field): [string, unknown] => [field, undefined],
+  ),
+])("preserves the cookie but refuses invalid resolved %s", async (field, value) => {
+  const { cookie } = await login()
+  tokenClaims = { [field]: value }
+  const before = network.mock.calls.length
+  const res = await worker.fetch(request(ME, cookie), env())
+  expect(res.status).toBe(502)
+  expect(res.headers.get("set-cookie")).toBeNull()
+  expect(network.mock.calls.slice(before)).toHaveLength(1)
+  used = false
+  expect((await login()).cookie).toBe("")
+})
+it.each(["refresh", "userinfo", "swap", "invalid_client"])(
+  "refuses bootstrap %s without persistent credentials",
+  async (failure) => {
+    bootstrapFailure = failure
+    if (failure === "invalid_client") ticketFailure = failure
+    expect((await login()).cookie).toBe("")
+    expect([...store.keys()].some((key) => key.startsWith("hosted-session:"))).toBe(false)
+    expect([...store.values()].join()).not.toContain("never-store")
+  },
+)
+it.each([
+  "https://preview.workers.dev",
+  "https://evil.example",
+  "http://unwrapped.partial.to",
+  "https://unwrapped.partial.to.evil.example",
+])("denies dynamic work on %s before storage or credentials", async (origin) => {
+  for (const path of [
+    "/auth/login",
+    "/auth/callback?code=x&state=x",
+    ME,
+    ACTIVITY,
+    "/api/words",
+    "/auth/token",
+  ]) {
+    const res = await worker.fetch(request(path, "uw_session=legacy", origin), env())
+    expect(res.status).toBe(403)
+    expect(res.headers.get("set-cookie")).toBeNull()
+    expect(res.headers.get("cache-control")).toBe("private, no-store")
+  }
+  expect(kv.get).not.toHaveBeenCalled()
+  expect(network).not.toHaveBeenCalled()
+  expect(await (await worker.fetch(request("/", "", origin), env())).text()).toBe("static")
+})
+it.each([undefined, "", "false"])("requires explicit opt-in %s", async (flag) => {
+  const res = await worker.fetch(request("/api/me"), env({ STAGING_ENABLED: flag }))
+  expect(await res.json()).toEqual({ handle: null, mode: null, signInAvailable: false })
+  expect((await worker.fetch(request("/auth/login"), env({ STAGING_ENABLED: flag }))).status).toBe(
+    403,
+  )
+  expect(kv.get).not.toHaveBeenCalled()
+  expect(network).not.toHaveBeenCalled()
+})
+it.each([
+  "/auth/token",
+  "/api/sessions",
+  "/api/trails",
+  "/auth/refresh",
+  "/api/unknown",
+  ME + "?repo=x",
+  ME + "?since=x",
+  "/api/recap?since=2025-01-01&until=2026-01-01",
+  "/auth/login?next=//evil.example",
+  "/auth/callback?code=x&state=x&iss=https://evil.example",
+  `/auth/callback?iss=${ISSUER}&iss=${ISSUER}`,
+  "/auth/callback?code=x&state=x&unknown=x",
+])("rejects forbidden path/query %s before dispatch", async (path) => {
+  expect((await worker.fetch(request(path), env())).status).toBe(403)
+  expect(kv.get).not.toHaveBeenCalled()
+  expect(network).not.toHaveBeenCalled()
+})
+it("rejects methods, missing/wrong logout Origin and malicious owner config", async () => {
+  expect((await worker.fetch(request("/api/me", "", HOST, "POST"), env())).status).toBe(403)
+  for (const origin of [null, "https://evil.example"]) {
+    const req = new Request(HOST + "/auth/logout", {
+      method: "POST",
+      headers: origin ? { origin } : {},
+    })
+    expect((await worker.fetch(req, env())).status).toBe(403)
+  }
+  await expectSignedOut(await worker.fetch(request(ME, "uw_session=legacy"), env()))
+  expect(network).not.toHaveBeenCalled()
+})
+it("binds PKCE to a short host-only browser cookie and rejects missing, wrong and expired bindings", async () => {
+  const start = await worker.fetch(request("/auth/login"), env())
+  const location = new URL(start.headers.get("location")!)
+  expect(location.searchParams.get("scope")).toBe("openid profile offline_access")
+  expect(location.searchParams.get("code_challenge_method")).toBe("S256")
+  expect(location.searchParams.get("code_challenge")).toHaveLength(43)
+  expect(start.headers.get("set-cookie")).toMatch(
+    /__Host-uw_flow=.*HttpOnly; Secure; SameSite=Lax; Max-Age=300/,
+  )
+  expect(start.headers.get("set-cookie")).not.toContain("Domain=")
+  const snapshot = new Map(store)
+  const path = `/auth/callback?code=x&state=${location.searchParams.get("state")}`
+  for (const cookie of [
+    "",
+    "__Host-uw_flow=wrong",
+    start.headers.get("set-cookie")!.split(";")[0]!,
+  ]) {
+    store = new Map(snapshot)
+    if (cookie && !cookie.includes("wrong"))
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 301000)
+    const res = await worker.fetch(request(path, cookie), env())
+    expect(res.headers.get("set-cookie") ?? "").not.toContain("__Host-uw_session=")
+  }
+  vi.restoreAllMocks()
+  expect(network.mock.calls.filter(([url]) => String(url).includes("/oauth/token"))).toHaveLength(0)
+})
+it("caps the original browser session at two hours without persistent account credentials", async () => {
+  const { finish, cookie } = await login()
+  const maxAge = Number(/Max-Age=(\d+)/.exec(finish.headers.get("set-cookie")!)![1])
+  expect(maxAge).toBeGreaterThan(7190)
+  expect(maxAge).toBeLessThanOrEqual(7200)
+  expect([...store.values()].join()).not.toContain("never-store")
+  const state = await unseal(cookie)
+  expect(Date.now() + maxAge * 1000).toBeLessThanOrEqual(state.exp! * 1000)
+  expect(await (await worker.fetch(request(ME, cookie), env())).json()).toMatchObject({
+    handle: "alice",
+    mode: "visitor",
+  })
+  const before = network.mock.calls.length
+  vi.spyOn(Date, "now").mockReturnValue(state.exp! * 1000)
+  await expectSignedOut(await worker.fetch(request(ME, cookie), env()))
+  expect(network).toHaveBeenCalledTimes(before)
+})
+it.each([
+  [90, 28800],
+  [28800, 90],
+])(
+  "honors shorter issuer/token deadline %s/%s without refreshing",
+  async (issuerSeconds, responseSeconds) => {
+    lifetime = issuerSeconds
+    tokenLifetime = responseSeconds
+    const { cookie, finish } = await login("")
+    expect(finish.headers.get("set-cookie")).toMatch(/Max-Age=8\d|Max-Age=90/)
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 91000)
+    await expectSignedOut(await worker.fetch(request(ME, cookie), env()))
+    expect(network.mock.calls.filter(([url]) => String(url).includes("/oauth/token"))).toHaveLength(
+      1,
+    )
+    vi.restoreAllMocks()
+  },
+)
+it.each(["unknown", "", "too-short", "userinfo"])("fails closed for %s", async (failure) => {
+  if (failure === "unknown" || failure === "") home = failure
+  if (failure === "too-short") lifetime = 30
+  if (failure === "userinfo") redirect = failure
+  const { cookie } = await login()
+  expect(cookie).toBe("")
+})
+it("does not treat stale KV flow deletion as atomic provider code consumption", async () => {
+  const { path, binding, cookie, flows } = await login()
+  expect(cookie).not.toBe("")
+  // A stale replica can return the flow again. Provider invalid_grant is the authority.
+  store = flows
+  vi.mocked(kv.delete).mockImplementation(async () => {})
+  const replay = await worker.fetch(request(path, binding), env())
+  expect(replay.headers.get("set-cookie") ?? "").not.toContain("__Host-uw_session=")
+  expect(replay.headers.get("location")).toBe(HOST + "/?error=exchange_failed")
+  expect(network.mock.calls.filter(([url]) => String(url).includes("/oauth/token"))).toHaveLength(2)
+})
+it("clears the cookie even when eventual KV logout deletion fails", async () => {
+  const { cookie } = await login()
+  vi.mocked(kv.delete).mockRejectedValue(new Error("KV unavailable"))
+  const res = await worker.fetch(request("/auth/logout", cookie, HOST, "POST"), env())
+  expect(res.status).toBe(302)
+  expect(res.headers.get("set-cookie")).toContain("__Host-uw_session=; ")
+  expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+  expect(res.headers.get("cache-control")).toBe("private, no-store")
+})
+
+it("rejects a malformed token-response deadline before storing a hosted session", async () => {
+  tokenLifetime = "invalid" as unknown as number
+  const { cookie } = await login()
+  expect(cookie).toBe("")
+  expect([...store.keys()].some((key) => key.startsWith("hosted-session:"))).toBe(false)
+})
+
+it.each([undefined, "staging"])(
+  "configured entrypoint %s denies dynamic work with opt-in off",
+  async (environment) => {
+    const config = ts.parseConfigFileTextToJson(
+      "wrangler.jsonc",
+      readFileSync("wrangler.jsonc", "utf8"),
+    ).config
+    const selected = environment ? { ...config, ...config.env?.[environment] } : config
+    expect(selected.vars).toMatchObject({
+      DEPLOYMENT_PROFILE: "staging",
+      ENTIRE_CLIENT_ID: PROFILES.staging.clientId,
+      STAGING_ENABLED: "false",
+    })
+    const configured = (await import("../" + selected.main)).default
+    const response = await configured.fetch(request("/api/me"), env(selected.vars))
+    expect(await response.json()).toEqual({ handle: null, mode: null, signInAvailable: false })
+    expect((await configured.fetch(request("/auth/login"), env(selected.vars))).status).toBe(403)
+    expect(kv.get).not.toHaveBeenCalled()
+    expect(network).not.toHaveBeenCalled()
+    const enabled = env({ ...selected.vars, STAGING_ENABLED: "true" })
+    expect((await configured.fetch(request("/auth/login"), enabled)).status).toBe(302)
+    expect(selected.workers_dev).toBe(true)
+    expect(selected.routes).toBeUndefined()
+    expect(selected.observability.enabled).toBe(false)
+    expect(selected.kv_namespaces).toEqual([{ binding: "STAGING_SESSIONS" }])
+  },
+)
+
+it("retains only an optional display name without replacing identity or rereading the profile", async () => {
+  handle = "google_generated_123"
+  const { cookie, finish } = await login()
+  expect(finish.status).toBe(302)
+  const viewer = await (await worker.fetch(request("/api/me", cookie), env())).json()
+  expect(viewer).toMatchObject({ handle, displayName: "Ada Lovelace" })
+  expect(JSON.stringify(viewer)).not.toContain("header.")
+  const stored = await unseal(cookie)
+  expect(stored).toMatchObject({ handle, displayName: "Ada Lovelace" })
+  expect([...store.values()].join()).not.toContain("profile-secret")
+  expect((await worker.fetch(request(ME, cookie), env())).status).toBe(200)
+  await worker.fetch(request("/api/me", cookie), env())
+  expect(network.mock.calls.filter(([url]) => String(url) === ISSUER + "/api/v1/me")).toHaveLength(
+    1,
+  )
+})
+it.each([503, 302, 0, "missing", "nonstring"])(
+  "profile failure %s is display-only, never sign-in failure",
+  async (failure) => {
+    profileStatus = typeof failure === "number" ? failure : 200
+    if (failure === "missing") profile = { global: {} }
+    if (failure === "nonstring") profile = { global: { displayName: 42 } }
+    const { cookie, finish } = await login()
+    expect(finish.status).toBe(302)
+    const viewer = await (await worker.fetch(request("/api/me", cookie), env())).json()
+    expect(viewer).toMatchObject({ handle })
+    expect(viewer).not.toHaveProperty("displayName")
+    expect(JSON.stringify(viewer)).not.toContain("header.")
+    expect((await worker.fetch(request(ME, cookie), env())).status).toBe(200)
+  },
+)
+
+it.each(["/api/recap", "/api/activity", "/api/words", "/api/sessions", "/api/trails"])(
+  "keeps authenticated data route %s denied before ticket or account API use",
+  async (path) => {
+    const { cookie } = await login()
+    const before = network.mock.calls.length
+    vi.mocked(kv.get).mockClear()
+    for (const method of ["GET", "POST"]) {
+      const res = await worker.fetch(request(path, cookie, active.origin, method), env())
+      expect(res.status).toBe(403)
+      expect(res.headers.get("cache-control")).toBe("private, no-store")
+      expect(res.headers.get("set-cookie")).toBeNull()
+    }
+    expect(network).toHaveBeenCalledTimes(before)
+    expect(kv.get).not.toHaveBeenCalled()
+  },
+)
+const DYNAMIC = ["/auth/login", "/auth/callback?code=x&state=x", "/api/me"]
+function expectUntouched() {
+  expect(kv.get).not.toHaveBeenCalled()
+  expect(kv.put).not.toHaveBeenCalled()
+  expect(kv.delete).not.toHaveBeenCalled()
+  expect(network).not.toHaveBeenCalled()
+}
+async function expectUnavailable(
+  bindings: Parameters<typeof worker.fetch>[1],
+  origin = active.origin,
+) {
+  const me = await worker.fetch(request("/api/me", "", origin), bindings)
+  expect(await me.json()).toEqual({ handle: null, mode: null, signInAvailable: false })
+  for (const path of DYNAMIC.filter((path) => path !== "/api/me"))
+    expect((await worker.fetch(request(path, "", origin), bindings)).status).toBe(403)
+  for (const path of ["/api/words", "/auth/logout"])
+    expect((await worker.fetch(request(path, "", origin, "POST"), bindings)).status).toBe(403)
+  expect(await (await worker.fetch(request("/", "", origin), bindings)).text()).toBe("static")
+  expectUntouched()
+}
+
+describe.each(Object.values(PROFILES))("$name profile", (selected) => {
+  const other = PROFILES[selected.name === "staging" ? "production" : "staging"]
+  beforeEach(() => {
+    active = selected
+  })
+
+  it.each(Object.keys(selected.apis))(
+    "accepts a valid %s jurisdiction without reading its API",
+    async (region) => {
+      home = region
+      const { finish, cookie } = await login()
+      expect(finish.headers.get("location")).toBe(selected.origin + "/")
+      expect(await (await worker.fetch(request(ME, cookie), env())).json()).toMatchObject({
+        handle,
+      })
+      const urls = network.mock.calls.map(([url]) => String(url))
+      expect(
+        urls.some((url) => Object.values(selected.apis).some((base) => url.startsWith(base))),
+      ).toBe(false)
+    },
+  )
+  it("sends the profile's own client id and callback to the authorize endpoint", async () => {
+    const start = await worker.fetch(request("/auth/login"), env())
+    const location = new URL(start.headers.get("location")!)
+    expect(location.origin).toBe(selected.issuer)
+    expect(location.searchParams.get("client_id")).toBe(selected.clientId)
+    expect(location.searchParams.get("redirect_uri")).toBe(selected.origin + "/auth/callback")
+  })
+
+  it.each([
+    ["the flag is unset", { [selected.enabledVar]: undefined }],
+    ["the flag is off", { [selected.enabledVar]: "false" }],
+    ["the sessions binding is missing", { [selected.sessionsBinding]: undefined }],
+    ["DEPLOYMENT_PROFILE is missing", { DEPLOYMENT_PROFILE: undefined }],
+    ["the client id is the other profile's", { ENTIRE_CLIENT_ID: other.clientId }],
+    ["the issuer is the other profile's", { ENTIRE_ISSUER: other.issuer }],
+  ])("is unavailable without storage or network when %s", async (_name, overrides) => {
+    await expectUnavailable(env(overrides))
+  })
+
+  it.each([other.origin, other.origin.replace("https:", "http:"), "https://evil.example"])(
+    "denies requests for host %s before storage or credentials",
+    async (origin) => {
+      for (const path of DYNAMIC) {
+        const res = await worker.fetch(request(path, "", origin), env())
+        expect(res.status).toBe(403)
+      }
+      for (const path of ["/api/words", "/auth/logout"])
+        expect((await worker.fetch(request(path, "", origin, "POST"), env())).status).toBe(403)
+      expect(await (await worker.fetch(request("/", "", origin), env())).text()).toBe("static")
+      expectUntouched()
+    },
+  )
+
+  it.each(["/auth/logout", "/api/words"])(
+    "denies POST %s on its own host carrying the other profile's Origin",
+    async (path) => {
+      const req = new Request(selected.origin + path, {
+        method: "POST",
+        headers: { origin: other.origin },
+      })
+      const res = await worker.fetch(req, env())
+      expect(res.status).toBe(403)
+      // The router's own words Origin check answers invalid_origin; this pins the hosted gate.
+      expect(await res.json()).toEqual({ error: "unavailable" })
+      expectUntouched()
+    },
+  )
+
+  it.each([
+    `&iss=${other.issuer}`,
+    `&iss=${selected.issuer}&iss=${selected.issuer}`,
+    `&iss=${encodeURIComponent(selected.issuer + "/")}`,
+  ])("denies a callback carrying iss %s", async (iss) => {
+    const res = await worker.fetch(request(`/auth/callback?code=x&state=x${iss}`), env())
+    expect(res.status).toBe(403)
+    expectUntouched()
+  })
+
+  it("refuses discovery endpoints on the other profile's issuer", async () => {
+    endpointIssuer = other.issuer
+    const res = await worker.fetch(request("/auth/login"), env())
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: "unavailable" })
+    expect(res.headers.get("set-cookie")).toBeNull()
+    expect(kv.put).not.toHaveBeenCalled()
+  })
+
+  it("discovers and reads the display name from the profile issuer, not ENTIRE_ISSUER", async () => {
+    const ticketsModule = "./tickets"
+    const { prepareTickets, TICKETS } = await import(ticketsModule)
+    const bindings = {
+      SESSIONS: kv,
+      ENTIRE_ISSUER: "https://stale.example",
+      ENTIRE_CLIENT_ID: selected.clientId,
+      [HOSTED_POLICY]: selected,
+      [TICKETS]: (await prepareTickets(env(), selected))!,
+    }
+    const start = await startLogin(bindings, new URL(selected.origin + "/auth/login"))
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!
+    const binding = start.headers.get("set-cookie")!.split(";")[0]!
+    const callback = `${selected.origin}/auth/callback?code=provider-code&state=${state}`
+    await completeLogin(
+      bindings,
+      new URL(callback),
+      request(callback.slice(selected.origin.length), binding),
+    )
+    const urls = network.mock.calls.map(([url]) => String(url))
+    expect(urls.filter((url) => url.endsWith("openid-configuration"))).toEqual([
+      `${selected.issuer}/.well-known/openid-configuration`,
+      `${selected.issuer}/.well-known/openid-configuration`,
+    ])
+    expect(urls).toContain(`${selected.issuer}/api/v1/me`)
+    expect(urls.some((url) => url.startsWith("https://stale.example"))).toBe(false)
+  })
+
+  it.each(
+    ["au", "jp", "__proto__", "constructor", "hasOwnProperty"].filter(
+      (region) => !Object.hasOwn(selected.apis, region),
+    ),
+  )("refuses a token whose home %s is outside the profile map", async (region) => {
+    home = region
+    const { cookie } = await login()
+    expect(cookie).toBe("")
+    expect([...store.keys()].some((key) => key.startsWith("hosted-session:"))).toBe(false)
+  })
+})
+
+it.each([undefined, "", "Staging", "__proto__", "constructor", "preview"])(
+  "denies a fully bound staging worker whose DEPLOYMENT_PROFILE is %j",
+  async (selected) => {
+    await expectUnavailable(env({ DEPLOYMENT_PROFILE: selected }))
+  },
+)
+
+it("denies production selected over staging client, issuer and storage", async () => {
+  await expectUnavailable(
+    env({ DEPLOYMENT_PROFILE: "production", PRODUCTION_ENABLED: "true" }),
+    PROFILES.production.origin,
+  )
+})
+
+it("serves production assets but no dynamic work while it ships disabled and unbound", async () => {
+  active = PROFILES.production
+  await expectUnavailable({
+    DEPLOYMENT_PROFILE: "production",
+    PRODUCTION_ENABLED: "false",
+    ENTIRE_ISSUER: PROFILES.production.issuer,
+    ENTIRE_CLIENT_ID: PROFILES.production.clientId,
+    ASSETS: { fetch: async () => new Response("static") },
+  })
+})
+
+it("reports local-only logout when selected keys are absent", async () => {
+  const res = await worker.fetch(
+    request("/auth/logout", "", HOST, "POST"),
+    env({ STAGING_COOKIE_KEY: undefined }),
+  )
+  expect(res.status).toBe(502)
+  expect(await res.text()).toContain("revocation could not be confirmed")
+  expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+  expectUntouched()
+})
+it("clears malformed percent-encoded viewer cookies without Core or KV", async () => {
+  const res = await worker.fetch(request(ME, "__Host-uw_session=%"), env())
+  await expectSignedOut(res)
+  expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+  expectUntouched()
+})
+it.each(["Core failure", "successor encryption"])(
+  "clears sessions when %s crosses original expiry",
+  async (phase) => {
+    const { cookie } = await login()
+    const deadline = (await unseal(cookie)).exp! * 1000
+    if (phase === "Core failure")
+      network.mockImplementationOnce(async () => {
+        vi.spyOn(Date, "now").mockReturnValue(deadline)
+        throw new Error("Core unavailable")
+      })
+    else {
+      replacement = "ents_successor"
+      const encrypt = crypto.subtle.encrypt
+      vi.spyOn(crypto.subtle, "encrypt").mockImplementation(async (...args: unknown[]) => {
+        const result = await Reflect.apply(encrypt, crypto.subtle, args)
+        vi.spyOn(Date, "now").mockReturnValue(deadline)
+        return result
+      })
+    }
+    const res = await worker.fetch(request(ME, cookie), env())
+    await expectSignedOut(res)
+    expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+  },
+)

@@ -5,13 +5,24 @@
  * public client: the issuer's discovery document offers `token_endpoint_auth_method: "none"`,
  * so there is no client secret here and nothing to leak.
  *
- * The visitor's tokens never reach their browser. They are written to KV under an opaque
- * session id and the browser carries only that id, in an HttpOnly cookie. A token in a
- * JavaScript-readable cookie or in localStorage is one XSS away from being someone's whole
- * Entire account; an opaque id is worth nothing off this origin.
+ * Hosted credentials stay request-local; legacy sessions keep tokens in KV.
  */
 
+import type { Profile } from "./deployment"
+import {
+  callTicket,
+  clearTicket,
+  identity,
+  openTicket,
+  sealTicket,
+  TICKETS,
+  type TicketContext,
+  unconfirmedLogout,
+} from "./tickets"
+
 export const SESSION_COOKIE = "uw_session"
+export const HOSTED_POLICY = Symbol("hosted-policy")
+const HOSTED_COOKIE = "__Host-uw_session"
 
 /** How long a sign-in lasts without being used. The refresh token outlives it; this is a cap. */
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14
@@ -21,9 +32,8 @@ const FLOW_TTL_SECONDS = 300
 
 /**
  * `openid` and `profile` identify the visitor (`preferred_username` is the handle the deck
- * prints), and `offline_access` returns a refresh token so a long read does not fail on an
- * access token that aged out mid-deck. Nothing wider is asked for: this deck reads two
- * aggregate endpoints and has no business holding repo or ops access.
+ * prints); `offline_access` enables the hosted refresh-to-ticket swap or local refresh.
+ * Core ticket bearers remain broad; these requested scopes do not narrow that authority.
  */
 const SCOPE = "openid profile offline_access"
 
@@ -31,6 +41,7 @@ export interface Session {
   accessToken: string
   refreshToken?: string
   handle: string
+  displayName?: string
   /** Epoch ms. Past this the access token is refreshed before the next upstream read. */
   expiresAt: number
   /**
@@ -42,6 +53,8 @@ export interface Session {
 
 interface FlowState {
   codeVerifier: string
+  binding?: string
+  deadline?: number
   /** Where to send the browser once the exchange succeeds. Same-origin paths only. */
   next: string
 }
@@ -54,6 +67,8 @@ interface Discovery {
 
 export interface AuthEnv {
   SESSIONS: KVNamespace
+  [HOSTED_POLICY]?: Profile
+  [TICKETS]?: TicketContext
   ENTIRE_ISSUER?: string
   ENTIRE_CLIENT_ID?: string
 }
@@ -62,7 +77,7 @@ export interface AuthEnv {
 export const DEFAULT_ISSUER = "https://us.auth.entire.io"
 
 export function issuerOf(env: AuthEnv): string {
-  return env.ENTIRE_ISSUER ?? DEFAULT_ISSUER
+  return env[HOSTED_POLICY]?.issuer ?? env.ENTIRE_ISSUER ?? DEFAULT_ISSUER
 }
 
 /* ── PKCE ──────────────────────────────────────────────────────────────────── */
@@ -93,11 +108,18 @@ let cachedDiscovery: { issuer: string; value: Discovery } | null = null
  * this is a static document and refetching it on every request would put the login server in
  * the path of every page load.
  */
-async function discover(issuer: string): Promise<Discovery> {
-  if (cachedDiscovery?.issuer === issuer) return cachedDiscovery.value
-  const res = await fetch(`${issuer}/.well-known/openid-configuration`)
+async function discover(issuer: string, hosted?: Profile): Promise<Discovery> {
+  if (!hosted && cachedDiscovery?.issuer === issuer) return cachedDiscovery.value
+  const res = await fetch(`${issuer}/.well-known/openid-configuration`, { redirect: "manual" })
   if (!res.ok) throw new Error(`Discovery failed with ${res.status}`)
   const value = (await res.json()) as Discovery
+  if (
+    hosted &&
+    [value.authorization_endpoint, value.token_endpoint, value.userinfo_endpoint].some(
+      (endpoint) => new URL(endpoint).origin !== new URL(hosted.issuer).origin,
+    )
+  )
+    throw new Error("Untrusted endpoint")
   cachedDiscovery = { issuer, value }
   return value
 }
@@ -114,11 +136,11 @@ export function readCookie(request: Request, name: string): string | null {
   return null
 }
 
-function sessionCookie(id: string, maxAge: number): string {
+function sessionCookie(id: string, maxAge: number, name = SESSION_COOKIE): string {
   // SameSite=Lax, not None: the deck is only ever opened top-level, and Lax is what makes the
   // cookie survive the redirect back from the login server while staying useless cross-site.
   return (
-    `${SESSION_COOKIE}=${encodeURIComponent(id)}; Path=/; HttpOnly; Secure; ` +
+    `${name}=${encodeURIComponent(id)}; Path=/; HttpOnly; Secure; ` +
     `SameSite=Lax; Max-Age=${maxAge}`
   )
 }
@@ -126,6 +148,34 @@ function sessionCookie(id: string, maxAge: number): string {
 /* ── Sessions ──────────────────────────────────────────────────────────────── */
 
 export async function loadSession(env: AuthEnv, request: Request): Promise<Session | null> {
+  const context = env[TICKETS]
+  if (env[HOSTED_POLICY]) {
+    if (!context) return null
+    try {
+      const value = readCookie(request, HOSTED_COOKIE)
+      if (!value) return null
+      const state = await openTicket(context, value)
+      if (state && Date.now() < state.exp * 1000) {
+        context.deadline = state.exp * 1000
+        const resolved = await callTicket(context, "token", { handle: state.ticket })
+        if (resolved && Date.now() < context.deadline) {
+          const claims = identity(resolved.token, context, state.sub)
+          if (resolved.ticket)
+            context.cookie = await sealTicket(context, { ...state, ticket: resolved.ticket })
+          return {
+            accessToken: resolved.token,
+            handle: state.handle,
+            displayName: state.displayName,
+            expiresAt: Math.min(state.exp, claims.exp) * 1000,
+          }
+        }
+      }
+    } catch (error) {
+      if (context.deadline !== undefined && Date.now() < context.deadline) throw error
+    }
+    context.cookie = clearTicket
+    return null
+  }
   const id = readCookie(request, SESSION_COOKIE)
   if (!id) return null
   return await env.SESSIONS.get<Session>(`session:${id}`, "json")
@@ -154,11 +204,13 @@ export function isConfigured(env: AuthEnv): boolean {
 }
 
 export async function startLogin(env: AuthEnv, url: URL): Promise<Response> {
-  const { authorization_endpoint } = await discover(env.ENTIRE_ISSUER!)
+  const { authorization_endpoint } = await discover(issuerOf(env), env[HOSTED_POLICY])
   const state = randomId()
   const verifier = randomId(48)
 
   const flow: FlowState = { codeVerifier: verifier, next: safeNext(url.searchParams.get("next")) }
+  if (env[HOSTED_POLICY])
+    Object.assign(flow, { binding: randomId(), deadline: Date.now() + FLOW_TTL_SECONDS * 1000 })
   await env.SESSIONS.put(`flow:${state}`, JSON.stringify(flow), {
     expirationTtl: FLOW_TTL_SECONDS,
   })
@@ -174,10 +226,18 @@ export async function startLogin(env: AuthEnv, url: URL): Promise<Response> {
     code_challenge_method: "S256",
   }).toString()
 
-  return Response.redirect(authorize.toString(), 302)
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: authorize.toString(),
+      ...(env[HOSTED_POLICY]
+        ? { "set-cookie": sessionCookie(flow.binding!, FLOW_TTL_SECONDS, "__Host-uw_flow") }
+        : {}),
+    },
+  })
 }
 
-export async function completeLogin(env: AuthEnv, url: URL): Promise<Response> {
+export async function completeLogin(env: AuthEnv, url: URL, request?: Request): Promise<Response> {
   // The login server reports its own failures here (access_denied when somebody declines).
   const failure = url.searchParams.get("error")
   if (failure) return Response.redirect(`${url.origin}/?error=${encodeURIComponent(failure)}`, 302)
@@ -186,15 +246,24 @@ export async function completeLogin(env: AuthEnv, url: URL): Promise<Response> {
   const state = url.searchParams.get("state")
   if (!code || !state) return Response.redirect(`${url.origin}/?error=bad_callback`, 302)
 
-  // One use. Reading it out before the exchange means a replayed callback finds nothing, which
-  // is the whole job of `state`: without it a crafted callback can log somebody into an
-  // account that is not theirs.
+  // KV deletion is replay reduction; Core atomically consumes the provider code.
   const flow = await env.SESSIONS.get<FlowState>(`flow:${state}`, "json")
   await env.SESSIONS.delete(`flow:${state}`)
-  if (!flow) return Response.redirect(`${url.origin}/?error=expired`, 302)
+  if (
+    !flow ||
+    (env[HOSTED_POLICY] &&
+      (!request ||
+        !flow.binding ||
+        readCookie(request, "__Host-uw_flow") !== flow.binding ||
+        !flow.deadline ||
+        flow.deadline <= Date.now()))
+  )
+    return Response.redirect(`${url.origin}/?error=expired`, 302)
 
-  const { token_endpoint, userinfo_endpoint } = await discover(env.ENTIRE_ISSUER!)
+  const { token_endpoint, userinfo_endpoint } = await discover(issuerOf(env), env[HOSTED_POLICY])
   const tokenRes = await fetch(token_endpoint, {
+    redirect: "manual",
+    ...(env[HOSTED_POLICY] ? { signal: AbortSignal.timeout(4000) } : {}),
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -213,7 +282,32 @@ export async function completeLogin(env: AuthEnv, url: URL): Promise<Response> {
     expires_in?: number
   }
 
-  const handle = await fetchHandle(userinfo_endpoint, tokens.access_token)
+  const context = env[TICKETS]
+  const initial = context ? identity(tokens.access_token, context) : undefined
+  const handle = await fetchHandle(userinfo_endpoint, tokens.access_token, initial?.sub)
+  const expiresAt = Date.now() + (tokens.expires_in ?? 3600) * 1000
+  if (env[HOSTED_POLICY]) {
+    if (!context || !initial || !handle || !tokens.refresh_token)
+      throw new Error("Invalid hosted identity")
+    const iat = Math.floor(Date.now() / 1000)
+    const exp = Math.floor(Math.min(iat + 7200, initial.exp, expiresAt / 1000))
+    if (!Number.isFinite(exp) || exp < iat + 60) throw new Error("Invalid token deadline")
+    context.deadline = exp * 1000
+    const swapped = await callTicket(context, "swap", { refresh_token: tokens.refresh_token })
+    if (!swapped?.ticket) throw new Error("Swap unavailable")
+    identity(swapped.token, context, initial.sub)
+    if (Date.now() >= exp * 1000) throw new Error("Session expired")
+    context.cookie = await sealTicket(context, {
+      ticket: swapped.ticket,
+      sub: initial.sub,
+      handle,
+      displayName: await fetchDisplayName(env, swapped.token),
+      iat,
+      exp,
+      jti: crypto.randomUUID(),
+    })
+    return new Response(null, { status: 302, headers: { location: `${url.origin}${flow.next}` } })
+  }
   if (!handle) return Response.redirect(`${url.origin}/?error=no_username`, 302)
 
   const id = randomId()
@@ -221,7 +315,7 @@ export async function completeLogin(env: AuthEnv, url: URL): Promise<Response> {
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token,
     handle,
-    expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000,
+    expiresAt,
   })
 
   return new Response(null, {
@@ -238,17 +332,40 @@ export async function completeLogin(env: AuthEnv, url: URL): Promise<Response> {
  * GitHub handle is the fallback, and `sub` is never used because it is an opaque id nobody
  * recognises as themselves.
  */
-async function fetchHandle(userinfoEndpoint: string, accessToken: string): Promise<string | null> {
+async function fetchHandle(
+  userinfoEndpoint: string,
+  accessToken: string,
+  subject?: string,
+): Promise<string | null> {
   const res = await fetch(userinfoEndpoint, {
+    redirect: "manual",
+    ...(subject !== undefined ? { signal: AbortSignal.timeout(4000) } : {}),
     headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
   })
   if (!res.ok) return null
   const claims = (await res.json()) as Record<string, unknown>
+  if (subject !== undefined && claims.sub !== subject) return null
   for (const key of ["preferred_username", "name"]) {
     const value = claims[key]
     if (typeof value === "string" && value.trim()) return value.trim()
   }
   return null
+}
+
+async function fetchDisplayName(env: AuthEnv, accessToken: string): Promise<string | undefined> {
+  try {
+    const res = await fetch(`${issuerOf(env)}/api/v1/me`, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(2000),
+      headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
+    })
+    if (!res.ok) return undefined
+    const profile = (await res.json()) as { global?: { displayName?: unknown } } | null
+    const name = profile?.global?.displayName
+    return typeof name === "string" && name.trim() ? name.trim() : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /* ── Is the client actually registered? ────────────────────────────────────── */
@@ -442,6 +559,20 @@ function authJson(body: unknown, status: number): Response {
 }
 
 export async function logout(env: AuthEnv, request: Request, url: URL): Promise<Response> {
+  if (env[HOSTED_POLICY]) {
+    const context = env[TICKETS]
+    if (!context) throw new Error("Missing ticket configuration")
+    context.cookie = clearTicket
+    try {
+      const id = readCookie(request, HOSTED_COOKIE)
+      const state = id ? await openTicket(context, id) : null
+      if (!state) throw new Error("Unconfirmed session")
+      await callTicket(context, "revoke", { handle: state.ticket })
+    } catch {
+      return unconfirmedLogout()
+    }
+    return new Response(null, { status: 302, headers: { location: `${url.origin}/` } })
+  }
   const id = readCookie(request, SESSION_COOKIE)
   if (id) await env.SESSIONS.delete(`session:${id}`)
   return new Response(null, {

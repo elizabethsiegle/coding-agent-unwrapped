@@ -4,16 +4,16 @@ A year of coding-agent work, read back one card at a time.
 
 ## Hosted baseline policy
 
-The default, staging and production configurations use `worker/staging.ts`, a static-only
-boundary. Only clean `GET /api/me` returns `{handle:null,mode:null,signInAvailable:false}`;
-all other `/api/*` and `/auth/*` requests return 403. Dynamic responses are private and
-not cached. Assets, including the standalone recorded deck, remain available unchanged.
-Credentials, cookies and enable flags cannot enable hosted sign-in or private reads.
-
-UI/data parity and closed staging/production profile isolation are prepared, not enabled
-authentication. Production is separately named, disabled and has no KV, AI or routes.
-No session tickets are implemented in this cut. The legacy `worker/index.ts` and
-`worker/auth.ts` remain for reference but are not imported by the hosted Worker.
+Hosted `worker/staging.ts` ships disabled in every environment; preview hosts are denied.
+Only selected-profile browser PKCE login/callback, `GET /api/me` and same-origin POST logout
+can be enabled. All personal data routes, pasted credentials and owner fallback remain denied.
+KV holds only short-lived browser-bound PKCE state. Account credentials stay request-local;
+a host-only HttpOnly/Secure/SameSite=Lax JWE seals the Core ticket with an immutable <=2h cap.
+Logout confirms Core revocation or reports local-only sign-out; issued bearers remain broad.
+Operators must supply selected `STAGING_ASSERTION_KEY`/`STAGING_COOKIE_KEY` or
+`PRODUCTION_ASSERTION_KEY`/`PRODUCTION_COOKIE_KEY` (Ed25519 PKCS8 / base64 32-byte key).
+Missing keys disable sign-in/reads. Provisioning, enablement and data routes are future work.
+Production remains disabled, unbound and unrouted; this change provisions nothing.
 
 The sections below describe that **legacy router and deck capabilities**, not available
 hosted functionality. The Running it section uses the guarded entrypoint, not that router.

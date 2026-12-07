@@ -1,18 +1,71 @@
-interface HostedEnv {
+import { completeLogin, HOSTED_POLICY, loadSession, logout, startLogin } from "./auth"
+import { resolveProfile } from "./deployment"
+import { prepareTickets, TICKETS, unconfirmedLogout } from "./tickets"
+
+interface HostedEnv extends Record<string, unknown> {
   ASSETS: { fetch(request: Request): Promise<Response> }
 }
+const reply = (body: unknown, status: number) =>
+  Response.json(body, { status, headers: { "cache-control": "private, no-store" } })
+const signedOut = () => reply({ handle: null, mode: null, signInAvailable: false }, 200)
 
-// This baseline has no dynamic authority, even when credentials or enable flags are present.
 export default {
   async fetch(request: Request, env: HostedEnv): Promise<Response> {
     const url = new URL(request.url)
-    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) {
-      const me = request.method === "GET" && url.pathname === "/api/me" && !url.search
-      return Response.json(
-        me ? { handle: null, mode: null, signInAvailable: false } : { error: "unavailable" },
-        { status: me ? 200 : 403, headers: { "cache-control": "private, no-store" } },
-      )
+    if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/auth/"))
+      return env.ASSETS.fetch(request)
+    const { pathname: path, searchParams: params } = url
+    const me = path === "/api/me" && request.method === "GET" && !url.search
+    const resolved = resolveProfile(env)
+    if (!resolved) return me ? signedOut() : reply({ error: "unavailable" }, 403)
+    const { profile, sessions } = resolved
+    if (url.origin !== profile.origin) return reply({ error: "unavailable" }, 403)
+    const allowed =
+      me ||
+      (path === "/auth/logout"
+        ? request.method === "POST" &&
+          request.headers.get("origin") === profile.origin &&
+          !url.search
+        : request.method === "GET" &&
+          ((path === "/auth/login" && !url.search) ||
+            (path === "/auth/callback" &&
+              (!params.has("iss") || params.get("iss") === profile.issuer) &&
+              [...params.keys()].every((key) => ["code", "state", "error", "iss"].includes(key)) &&
+              new Set(params.keys()).size === params.size)))
+    if (!allowed) return reply({ error: "unavailable" }, 403)
+    const tickets = await prepareTickets(env, profile)
+    if (!tickets && path === "/auth/logout") return unconfirmedLogout()
+    if (!tickets) return me ? signedOut() : reply({ error: "unavailable" }, 403)
+    const auth = {
+      SESSIONS: sessions,
+      ENTIRE_ISSUER: profile.issuer,
+      ENTIRE_CLIENT_ID: profile.clientId,
+      [HOSTED_POLICY]: profile,
+      [TICKETS]: tickets,
     }
-    return env.ASSETS.fetch(request)
+    let response: Response
+    try {
+      if (path === "/auth/login") response = await startLogin(auth, url)
+      else if (path === "/auth/callback") response = await completeLogin(auth, url, request)
+      else if (path === "/auth/logout") response = await logout(auth, request, url)
+      else {
+        const session = await loadSession(auth, request)
+        response = reply(
+          {
+            handle: session?.handle ?? null,
+            displayName: session?.displayName,
+            mode: session ? "visitor" : null,
+            signInAvailable: true,
+          },
+          200,
+        )
+      }
+    } catch {
+      response = reply({ error: "unavailable" }, 502)
+    }
+    const headers = new Headers(response.headers)
+    headers.set("cache-control", "private, no-store")
+    if (tickets.cookie) headers.set("set-cookie", tickets.cookie)
+    return new Response(response.body, { status: response.status, headers })
   },
 }

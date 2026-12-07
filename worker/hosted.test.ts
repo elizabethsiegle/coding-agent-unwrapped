@@ -30,7 +30,7 @@ const denied = [
 
 afterEach(() => vi.unstubAllGlobals())
 it.each(["default", "staging", "production"])(
-  "%s entrypoint stays static even with credentials and enable flags",
+  "%s entrypoint stays static with shipped flags off even with legacy credentials",
   async (name) => {
     const section = sections[["default", "staging", "production"].indexOf(name)]
     const worker = (await entrypoints[`./${section.main.replace("worker/", "")}`]!()).default
@@ -44,8 +44,6 @@ it.each(["default", "staging", "production"])(
     )
     const env = {
       ...section.vars,
-      STAGING_ENABLED: "true",
-      PRODUCTION_ENABLED: "true",
       ENTIRE_TOKEN: "owner-secret",
       ENTIRE_API_BASE_URL: "https://attacker.invalid",
       SESSIONS: { get: forbidden, put: forbidden, delete: forbidden },
