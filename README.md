@@ -5,14 +5,18 @@ A year of coding-agent work, read back one card at a time.
 ## Hosted baseline policy
 
 Hosted `worker/staging.ts` ships disabled in every environment; preview hosts are denied.
-Only selected-profile browser PKCE login/callback, `GET /api/me` and same-origin POST logout
-can be enabled. All personal data routes, pasted credentials and owner fallback remain denied.
+Only selected-profile browser PKCE login/callback, `GET /api/me`, same-origin POST logout and
+two private aggregate reads, `GET /api/recap` (2026 year or calendar months) and
+`GET /api/activity` (hourly), can be enabled. Those reads serve the signed-in account only:
+the request-local session calls its own home-region API, only projected minimal aggregates
+return, responses are private/no-store, and anything unexpected fails closed. Words, sessions,
+trails, pasted credentials and owner fallback remain denied.
 KV holds only short-lived browser-bound PKCE state. Account credentials stay request-local;
 a host-only HttpOnly/Secure/SameSite=Lax JWE seals the Core ticket with an immutable <=2h cap.
 Logout confirms Core revocation or reports local-only sign-out; issued bearers remain broad.
 Operators must supply selected `STAGING_ASSERTION_KEY`/`STAGING_COOKIE_KEY` or
 `PRODUCTION_ASSERTION_KEY`/`PRODUCTION_COOKIE_KEY` (Ed25519 PKCS8 / base64 32-byte key).
-Missing keys disable sign-in/reads. Provisioning, enablement and data routes are future work.
+Missing keys disable sign-in/reads. Provisioning and enablement are future work.
 Production remains disabled, unbound and unrouted; this change provisions nothing.
 
 The sections below describe that **legacy router and deck capabilities**, not available

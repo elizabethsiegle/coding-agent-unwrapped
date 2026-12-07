@@ -1072,6 +1072,19 @@ describe("hosted recap", () => {
       },
     )
 
+    it("rebuilds the upstream URL in canonical key order", async () => {
+      const { cookie } = await login()
+      upstream(() => json(activityBody()))
+      const res = await worker.fetch(
+        request(activityPath("timezone=UTC&timeframe=last-month"), cookie),
+        env(),
+      )
+      expect(res.status).toBe(200)
+      expect(String(upstreamCalls("/api/v1/me/activity")[0]![0])).toBe(
+        `${active.apis.us}/api/v1/me/activity?timeframe=last-month&timezone=UTC`,
+      )
+    })
+
     it.each(["1", "2000"])("admits limit %s and forwards it", async (limit) => {
       const { cookie } = await login()
       upstream(() => json(activityBody()))
