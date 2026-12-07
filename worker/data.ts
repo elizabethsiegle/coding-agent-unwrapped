@@ -131,7 +131,7 @@ function projectRecap(value: unknown, since: string, until: string) {
   }
 }
 
-export function projectActivity(value: unknown) {
+function projectActivity(value: unknown) {
   const data = record(value)
   const continuity = count(record(data.stats).continuity_hours)
   return {
@@ -156,30 +156,42 @@ export function projectActivity(value: unknown) {
   }
 }
 
+function recapRoute(params: URLSearchParams) {
+  const since = new Date(params.get("since")!).toISOString()
+  const until = new Date(params.get("until")!).toISOString()
+  return {
+    name: "recap",
+    query: new URLSearchParams({ since, until }),
+    project: (body: unknown) => projectRecap(body, since, until),
+  }
+}
+
+function activityRoute(params: URLSearchParams) {
+  const limit = params.get("limit")
+  return {
+    name: "activity",
+    query: new URLSearchParams({
+      timeframe: params.get("timeframe")!,
+      timezone: params.get("timezone")!,
+      ...(limit === null ? {} : { limit: String(Number(limit)) }),
+    }),
+    project: projectActivity,
+  }
+}
+
 export async function readData(
   path: "/api/recap" | "/api/activity",
   params: URLSearchParams,
   session: Session,
 ): Promise<Response> {
   if (Date.now() >= session.expiresAt) throw new SessionExpired()
-  const recap = path === "/api/recap"
-  const since = recap ? new Date(params.get("since")!).toISOString() : ""
-  const until = recap ? new Date(params.get("until")!).toISOString() : ""
-  const query = recap
-    ? new URLSearchParams({ since, until })
-    : new URLSearchParams({
-        timeframe: params.get("timeframe")!,
-        timezone: params.get("timezone")!,
-        ...(params.has("limit") ? { limit: params.get("limit")! } : {}),
-      })
-  const upstream = await fetch(
-    `${session.apiBase}/api/v1/me/${recap ? "recap" : "activity"}?${query}`,
-    {
-      redirect: "manual",
-      signal: AbortSignal.timeout(4000),
-      headers: { authorization: `Bearer ${session.accessToken}`, accept: "application/json" },
-    },
-  )
+  const { name, query, project } =
+    path === "/api/recap" ? recapRoute(params) : activityRoute(params)
+  const upstream = await fetch(`${session.apiBase}/api/v1/me/${name}?${query}`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(4000),
+    headers: { authorization: `Bearer ${session.accessToken}`, accept: "application/json" },
+  })
   if (Date.now() >= session.expiresAt) throw new SessionExpired()
   if (upstream.status >= 300 && upstream.status < 400) return reply({ error: "unavailable" }, 502)
   if (!upstream.ok)
@@ -195,5 +207,5 @@ export async function readData(
       upstream.status,
     )
   const body = await upstream.json()
-  return reply(recap ? projectRecap(body, since, until) : projectActivity(body), 200)
+  return reply(project(body), 200)
 }

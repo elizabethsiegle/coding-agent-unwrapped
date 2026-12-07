@@ -4,6 +4,7 @@ import ts from "typescript"
 import { EncryptJWT, exportPKCS8, generateKeyPair, jwtDecrypt, jwtVerify } from "jose"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { completeLogin, HOSTED_POLICY, startLogin } from "./auth"
+import { readData, SessionExpired } from "./data"
 import { PROFILES, type Profile } from "./deployment"
 import worker from "./staging"
 
@@ -880,6 +881,8 @@ describe("hosted recap", () => {
     ["13 months from december 2025", window("2025-12-01T00:00:00.000Z", UNTIL)],
     ["since not first of month", window("2026-01-15T00:00:00.000Z", "2026-02-01T00:00:00.000Z")],
     ["since not at midnight", window("2026-01-01T05:00:00.000Z", "2026-02-01T00:00:00.000Z")],
+    ["unparseable since", window("garbage", UNTIL)],
+    ["unparseable until", window(SINCE, "garbage")],
   ])("denies %s before ticket or network", async (_name, path) => {
     const { cookie } = await login()
     const before = network.mock.calls.length
@@ -937,13 +940,36 @@ describe("hosted recap", () => {
     expect(JSON.stringify(body)).not.toContain("private/repo")
   })
 
+  const summary = (top: Record<string, unknown> = {}, me: Record<string, unknown> = {}) => ({
+    summary: {
+      me: { sessions: 3, checkpoints: 4, tokens: 5, ...me },
+      repoCount: 2,
+      activeDays: 1,
+      ...top,
+    },
+  })
+
+  it("projects null agent entries and a null me through", async () => {
+    const { cookie } = await login()
+    const agents = { gone: null, bare: { agentId: "b", agentLabel: "B", me: null } }
+    upstream(() => json(upstreamBody({ agents })))
+    const res = await worker.fetch(request(window(), cookie), env())
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ...projected, agents })
+  })
+
   it.each([
     ["wrong since", { since: "2026-02-01T00:00:00.000Z" }],
     ["wrong until", { until: "2026-12-31T00:00:00.000Z" }],
     ["daily before window", { daily: [{ date: "2025-12-31", count: 1 }] }],
     ["daily at until", { daily: [{ date: "2027-01-01", count: 1 }] }],
     ["negative count", { daily: [{ date: "2026-03-01", count: -1 }] }],
-    ["non-numeric tokens", { summary: { me: { sessions: 1, checkpoints: 1, tokens: "5" } } }],
+    ["non-numeric tokens", summary({}, { tokens: "5" })],
+    ["non-numeric repoCount", summary({ repoCount: "2" })],
+    ["non-numeric activeDays", summary({ activeDays: "1" })],
+    ["non-numeric me.sessions", summary({}, { sessions: "3" })],
+    ["non-numeric me.checkpoints", summary({}, { checkpoints: "4" })],
+    ["malformed updated_at", { updated_at: "yesterday" }],
     ["array body", []],
     ["string body", "recap"],
   ])("fails closed on %s", async (_name, override) => {
@@ -1012,6 +1038,28 @@ describe("hosted recap", () => {
       expect(res.status).toBe(401)
       expect(await res.json()).toEqual({ error: "session_expired" })
       expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+    })
+
+    it("expires before any upstream call when the session is already past expiry", async () => {
+      const session = { accessToken: "t", handle: "alice", expiresAt: Date.now() - 1 }
+      const params = new URL(active.origin + route.path).searchParams
+      await expect(
+        readData(route.path.split("?")[0] as "/api/recap", params, session),
+      ).rejects.toBeInstanceOf(SessionExpired)
+      expect(upstreamCalls(route.fragment)).toHaveLength(0)
+    })
+
+    it("clears the cookie rather than rotating it when the session lapses mid-read", async () => {
+      const { cookie } = await login()
+      replacement = "ents_successor"
+      upstream(() => {
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 8 * 3600 * 1000)
+        return json(route.body())
+      })
+      const res = await worker.fetch(request(route.path, cookie), env())
+      expect(res.status).toBe(401)
+      expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+      expect(res.headers.get("set-cookie")).not.toContain("ents_successor")
     })
 
     it.each(["success", "upstream 500", "redirect", "projection failure", "network error"])(
@@ -1098,11 +1146,30 @@ describe("hosted recap", () => {
       )
     })
 
+    it("sends a zero-padded limit upstream as the parsed number", async () => {
+      const { cookie } = await login()
+      upstream(() => json(activityBody()))
+      const res = await worker.fetch(
+        request(activityPath("timeframe=last-month&timezone=UTC&limit=0005"), cookie),
+        env(),
+      )
+      expect(res.status).toBe(200)
+      expect(String(upstreamCalls("/api/v1/me/activity")[0]![0])).toBe(
+        `${active.apis.us}/api/v1/me/activity?timeframe=last-month&timezone=UTC&limit=5`,
+      )
+    })
+
     it.each([
       ["limit 0", activityPath("timeframe=last-month&timezone=UTC&limit=0")],
       ["limit 2001", activityPath("timeframe=last-month&timezone=UTC&limit=2001")],
       ["limit abc", activityPath("timeframe=last-month&timezone=UTC&limit=abc")],
       ["limit 12345", activityPath("timeframe=last-month&timezone=UTC&limit=12345")],
+      ["limit 1.5", activityPath("timeframe=last-month&timezone=UTC&limit=1.5")],
+      ["limit 1e3", activityPath("timeframe=last-month&timezone=UTC&limit=1e3")],
+      ["limit 0x10", activityPath("timeframe=last-month&timezone=UTC&limit=0x10")],
+      ["limit +5", activityPath("timeframe=last-month&timezone=UTC&limit=%2B5")],
+      ["limit space-prefixed", activityPath("timeframe=last-month&timezone=UTC&limit=%205")],
+      ["limit empty", activityPath("timeframe=last-month&timezone=UTC&limit=")],
       ["bad timeframe", activityPath("timeframe=last-12-months&timezone=UTC")],
       ["missing timeframe", activityPath("timezone=UTC")],
       ["missing timezone", activityPath("timeframe=last-month")],
