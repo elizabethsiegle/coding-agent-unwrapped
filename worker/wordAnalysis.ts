@@ -142,6 +142,18 @@ export async function analyzeWords(
   }
 }
 
+export function workersAiInfer(
+  ai: { run(model: string, input: any): Promise<unknown> } | undefined,
+) {
+  return async (input: ReturnType<typeof modelInput>): Promise<unknown> => {
+    if (!ai) throw new Error("Missing AI binding")
+    const output = await ai.run(WORD_MODEL, input)
+    return typeof output === "object" && output !== null && "response" in output
+      ? output.response
+      : output
+  }
+}
+
 export function sessionExcerpts(rows: unknown, year: number): PromptSample[] {
   if (!Array.isArray(rows)) throw new Error("Missing session list")
   const seen = new Set<string>()

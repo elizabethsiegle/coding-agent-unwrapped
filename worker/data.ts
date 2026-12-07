@@ -184,9 +184,18 @@ export async function readData(
   params: URLSearchParams,
   session: Session,
 ): Promise<Response> {
-  if (Date.now() >= session.expiresAt) throw new SessionExpired()
   const { name, query, project } =
     path === "/api/recap" ? recapRoute(params) : activityRoute(params)
+  return readUpstream(session, name, query, project)
+}
+
+export async function readUpstream(
+  session: Session,
+  name: string,
+  query: URLSearchParams,
+  project: (body: unknown) => unknown | Promise<unknown>,
+): Promise<Response> {
+  if (Date.now() >= session.expiresAt) throw new SessionExpired()
   const upstream = await fetch(`${session.apiBase}/api/v1/me/${name}?${query}`, {
     redirect: "manual",
     signal: AbortSignal.timeout(4000),
@@ -207,5 +216,5 @@ export async function readData(
       upstream.status,
     )
   const body = await upstream.json()
-  return reply(project(body), 200)
+  return reply(await project(body), 200)
 }

@@ -22,7 +22,8 @@
 
 import { UNWRAPPED_YEAR } from "../src/data/unwrappedYear"
 import type { WordAnalysis } from "../src/data/wordAnalysis"
-import { analyzeWords, sessionExcerpts, WORD_MODEL } from "./wordAnalysis"
+import { fingerprint } from "./fingerprint"
+import { analyzeWords, sessionExcerpts, workersAiInfer } from "./wordAnalysis"
 import {
   accessTokenFor,
   checkClient,
@@ -155,17 +156,6 @@ interface Credential {
 
 /** How long a resolved owner handle is trusted. Short, so a swapped token relabels quickly. */
 const OWNER_HANDLE_TTL_SECONDS = 3600
-
-/**
- * A fingerprint of the token, so the cache key cannot carry the credential itself and a
- * swapped ENTIRE_TOKEN never reads back the previous owner's name.
- */
-async function fingerprint(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))
-  return Array.from(new Uint8Array(digest).slice(0, 8))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("")
-}
 
 /**
  * Who the ENTIRE_TOKEN belongs to, asked of the login server rather than configured by hand,
@@ -380,11 +370,7 @@ async function personalWords(env: Env, token: string): Promise<Response> {
     const data = await response.json<{ sessions?: unknown }>()
     const result = await analyzeWords(
       sessionExcerpts(data.sessions, UNWRAPPED_YEAR),
-      async (input) => {
-        if (!env.AI) throw new Error("Missing AI binding")
-        const output = await env.AI.run(WORD_MODEL, input)
-        return typeof output === "object" && "response" in output ? output.response : output
-      },
+      workersAiInfer(env.AI),
     )
     if (result.model || !result.words.length) {
       await env.SESSIONS.put(key, JSON.stringify(result), { expirationTtl: 86400 })
