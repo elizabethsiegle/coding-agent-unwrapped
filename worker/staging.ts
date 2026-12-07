@@ -1,5 +1,5 @@
 import { completeLogin, HOSTED_POLICY, loadSession, logout, startLogin } from "./auth"
-import { calendarWindow, readData, SessionExpired } from "./data"
+import { activityQuery, calendarWindow, readData, SessionExpired } from "./data"
 import { resolveProfile } from "./deployment"
 import { clearTicket, prepareTickets, TICKETS, unconfirmedLogout } from "./tickets"
 
@@ -30,6 +30,7 @@ export default {
         : request.method === "GET" &&
           ((path === "/auth/login" && !url.search) ||
             (path === "/api/recap" && calendarWindow(params)) ||
+            (path === "/api/activity" && activityQuery(params)) ||
             (path === "/auth/callback" &&
               (!params.has("iss") || params.get("iss") === profile.issuer) &&
               [...params.keys()].every((key) => ["code", "state", "error", "iss"].includes(key)) &&
@@ -50,7 +51,7 @@ export default {
       if (path === "/auth/login") response = await startLogin(auth, url)
       else if (path === "/auth/callback") response = await completeLogin(auth, url, request)
       else if (path === "/auth/logout") response = await logout(auth, request, url)
-      else if (path === "/api/recap") {
+      else if (path === "/api/recap" || path === "/api/activity") {
         const session = await loadSession(auth, request)
         if (!session)
           response = reply({ error: tickets.cookie ? "session_expired" : "not_signed_in" }, 401)

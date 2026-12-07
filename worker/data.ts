@@ -21,6 +21,27 @@ export function calendarWindow(params: URLSearchParams) {
   )
 }
 
+const TIMEFRAMES = ["last-month", "last-3-months", "last-6-months"]
+
+export function activityQuery(params: URLSearchParams) {
+  const keys = [...params.keys()]
+  if (
+    new Set(keys).size !== keys.length ||
+    !keys.every((key) => ["timeframe", "timezone", "limit"].includes(key)) ||
+    !TIMEFRAMES.includes(params.get("timeframe") ?? "")
+  )
+    return false
+  const timezone = params.get("timezone")
+  if (!timezone) return false
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: timezone })
+  } catch {
+    return false
+  }
+  const limit = params.get("limit")
+  return limit === null || (/^\d{1,4}$/.test(limit) && +limit >= 1 && +limit <= 2000)
+}
+
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid object")
   return value as Record<string, unknown>
@@ -110,17 +131,49 @@ function projectRecap(value: unknown, since: string, until: string) {
   }
 }
 
+export function projectActivity(value: unknown) {
+  const data = record(value)
+  const continuity = count(record(data.stats).continuity_hours)
+  return {
+    stats: { continuity_hours: continuity },
+    hourly_contributions: list(data.hourly_contributions).map((value) => {
+      const row = record(value),
+        date = text(row.date),
+        hour = row.hour,
+        amount = count(row.value)
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        new Date(instant(date)).toISOString().slice(0, 10) !== date ||
+        typeof hour !== "number" ||
+        !Number.isInteger(hour) ||
+        hour < 0 ||
+        hour > 23 ||
+        !Number.isInteger(amount)
+      )
+        throw new Error("Invalid hourly row")
+      return { date, hour, agent: text(row.agent), value: amount }
+    }),
+  }
+}
+
 export async function readData(
   path: "/api/recap" | "/api/activity",
   params: URLSearchParams,
   session: Session,
 ): Promise<Response> {
-  if (path !== "/api/recap") throw new Error("Unsupported data route")
   if (Date.now() >= session.expiresAt) throw new SessionExpired()
-  const since = new Date(params.get("since")!).toISOString()
-  const until = new Date(params.get("until")!).toISOString()
+  const recap = path === "/api/recap"
+  const since = recap ? new Date(params.get("since")!).toISOString() : ""
+  const until = recap ? new Date(params.get("until")!).toISOString() : ""
+  const query = recap
+    ? new URLSearchParams({ since, until })
+    : new URLSearchParams({
+        timeframe: params.get("timeframe")!,
+        timezone: params.get("timezone")!,
+        ...(params.has("limit") ? { limit: params.get("limit")! } : {}),
+      })
   const upstream = await fetch(
-    `${session.apiBase}/api/v1/me/recap?${new URLSearchParams({ since, until })}`,
+    `${session.apiBase}/api/v1/me/${recap ? "recap" : "activity"}?${query}`,
     {
       redirect: "manual",
       signal: AbortSignal.timeout(4000),
@@ -141,5 +194,6 @@ export async function readData(
       },
       upstream.status,
     )
-  return reply(projectRecap(await upstream.json(), since, until), 200)
+  const body = await upstream.json()
+  return reply(recap ? projectRecap(body, since, until) : projectActivity(body), 200)
 }
