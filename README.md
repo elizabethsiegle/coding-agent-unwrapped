@@ -42,6 +42,7 @@ Core must hold the matching public key for this client. Deployed Core (latest ma
 registers assertion keys only as Ed25519, so RS256 is forward preparation until ENT-4497 is
 deployed. Production selection is operator-owned; `wrangler.jsonc` sets neither key nor algorithm.
 Provisioning and enablement are future work.
+Production remains disabled, unbound and unrouted; this change provisions nothing.
 
 ### Operator rotation
 
@@ -53,12 +54,12 @@ Use `EdDSA` or `RS256` exactly, in `STAGING_ASSERTION_ALG` or `PRODUCTION_ASSERT
 4. Verify `/api/me` for an existing session, then a new sign-in.
 5. Only then remove the old public key.
 
-Rollback: restore the old key and algorithm together; the old public key is still registered.
+Rollback: restore the old key and algorithm together. This works only while the old public key
+is still registered, that is, before step 5 (removing it) has run.
 
 Assumptions not verified against live Core: the same client keeps working, overlapping public
 keys may be registered, session expiry is immutable, and swapped ticket handles are not bound to
 the assertion key. Never put key material, tickets or assertions in logs.
-Production remains disabled, unbound and unrouted; this change provisions nothing.
 
 The sections below describe that **legacy router and deck capabilities**, not available
 hosted functionality. The Running it section uses the guarded entrypoint, not that router.
