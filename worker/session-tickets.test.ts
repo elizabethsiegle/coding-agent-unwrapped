@@ -718,7 +718,7 @@ it.each([503, 302, 0, "missing", "nonstring"])(
   },
 )
 
-it.each(["/api/recap", "/api/activity", "/api/words", "/api/sessions", "/api/trails"])(
+it.each(["/api/words", "/api/sessions", "/api/trails"])(
   "keeps authenticated data route %s denied before ticket or account API use",
   async (path) => {
     const { cookie } = await login()
@@ -734,6 +734,263 @@ it.each(["/api/recap", "/api/activity", "/api/words", "/api/sessions", "/api/tra
     expect(kv.get).not.toHaveBeenCalled()
   },
 )
+describe("hosted recap", () => {
+  const SINCE = "2026-01-01T00:00:00.000Z"
+  const UNTIL = "2027-01-01T00:00:00.000Z"
+  const window = (since = SINCE, until = UNTIL) =>
+    `/api/recap?since=${encodeURIComponent(since)}&until=${encodeURIComponent(until)}`
+  const upstreamBody = (extra: Record<string, unknown> = {}) => ({
+    since: SINCE,
+    until: UNTIL,
+    updated_at: "2026-06-01T00:00:00.000Z",
+    summary: {
+      me: { sessions: 3, checkpoints: 4, tokens: 5, secret: "x" },
+      repoCount: 2,
+      activeDays: 1,
+      repos: ["private/repo"],
+    },
+    agents: null,
+    daily: [{ date: "2026-03-01", count: 2, repo: "private/repo" }],
+    user: { id: "u1" },
+    ...extra,
+  })
+  const projected = {
+    since: SINCE,
+    until: UNTIL,
+    updated_at: "2026-06-01T00:00:00.000Z",
+    summary: { me: { sessions: 3, checkpoints: 4, tokens: 5 }, repoCount: 2, activeDays: 1 },
+    agents: null,
+    daily: [{ date: "2026-03-01", count: 2 }],
+  }
+  const upstream = (handler: (url: string, init?: RequestInit) => Response | Promise<Response>) => {
+    const rest = network.getMockImplementation() as typeof fetch
+    network.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/api/v1/me/recap") ? handler(String(input), init) : rest(input, init),
+    )
+  }
+  const recapCalls = () =>
+    network.mock.calls.filter(([url]) => String(url).includes("/api/v1/me/recap"))
+  const expectPrivate = (res: Response) =>
+    expect(res.headers.get("cache-control")).toBe("private, no-store")
+
+  describe.each(Object.values(PROFILES))("$name profile", (selected) => {
+    beforeEach(() => {
+      active = selected
+    })
+    it.each(Object.keys(selected.apis))(
+      "serves the signed-in account's recap from its %s home region apiBase",
+      async (region) => {
+        home = region
+        const { cookie } = await login()
+        upstream(() => json(upstreamBody()))
+        const res = await worker.fetch(request(window(), cookie), env())
+        expect(res.status).toBe(200)
+        expectPrivate(res)
+        expect(await res.json()).toEqual(projected)
+        expect(recapCalls()).toHaveLength(1)
+        const [url, init] = recapCalls()[0]!
+        expect(String(url)).toBe(
+          `${selected.apis[region]}/api/v1/me/recap?since=${encodeURIComponent(SINCE)}&until=${encodeURIComponent(UNTIL)}`,
+        )
+        expect(init?.redirect).toBe("manual")
+        expect(init?.signal).toBeInstanceOf(AbortSignal)
+        expect(init?.headers).toMatchObject({
+          authorization: expect.stringMatching(/^Bearer header\./),
+          accept: "application/json",
+        })
+        expect(network.mock.calls.some(([u]) => String(u).includes("evil.example"))).toBe(false)
+      },
+    )
+  })
+
+  it("admits every 2026 calendar month and the full year", async () => {
+    const { cookie } = await login()
+    upstream((url) => {
+      const query = new URL(url).searchParams
+      return json(upstreamBody({ since: query.get("since"), until: query.get("until"), daily: [] }))
+    })
+    const windows = Array.from({ length: 12 }, (_, month) => [
+      new Date(Date.UTC(2026, month, 1)).toISOString(),
+      new Date(Date.UTC(2026, month + 1, 1)).toISOString(),
+    ])
+    windows.push([SINCE, UNTIL])
+    for (const [since, until] of windows)
+      expect((await worker.fetch(request(window(since!, until!), cookie), env())).status).toBe(200)
+  })
+
+  it.each([
+    ["2025 year", window("2025-01-01T00:00:00.000Z", SINCE)],
+    ["inclusive year end", window(SINCE, "2026-12-31T23:59:59Z")],
+    ["past the year", window(SINCE, "2027-01-02T00:00:00.000Z")],
+    ["two months", window(SINCE, "2026-03-01T00:00:00.000Z")],
+    ["february to april", window("2026-02-01T00:00:00.000Z", "2026-04-01T00:00:00.000Z")],
+    ["non-UTC offset", window("2026-01-01T00:00:00+01:00", "2026-02-01T00:00:00+01:00")],
+    ["extra param", window() + "&limit=5"],
+    ["duplicate param", window() + "&since=" + SINCE],
+    ["missing until", `/api/recap?since=${encodeURIComponent(SINCE)}`],
+    ["december 2025", window("2025-12-01T00:00:00.000Z", SINCE)],
+  ])("denies %s before ticket or network", async (_name, path) => {
+    const { cookie } = await login()
+    const before = network.mock.calls.length
+    vi.mocked(kv.get).mockClear()
+    const res = await worker.fetch(request(path, cookie), env())
+    expect(res.status).toBe(403)
+    expectPrivate(res)
+    expect(res.headers.get("set-cookie")).toBeNull()
+    expect(network).toHaveBeenCalledTimes(before)
+    expect(kv.get).not.toHaveBeenCalled()
+  })
+
+  it("denies POST before ticket or network", async () => {
+    const { cookie } = await login()
+    const before = network.mock.calls.length
+    const res = await worker.fetch(request(window(), cookie, active.origin, "POST"), env())
+    expect(res.status).toBe(403)
+    expect(network).toHaveBeenCalledTimes(before)
+  })
+
+  it("drops upstream fields outside the projection", async () => {
+    const { cookie } = await login()
+    upstream(() =>
+      json(
+        upstreamBody({
+          agents: {
+            codex: {
+              agentId: "codex",
+              agentLabel: "Codex",
+              repos: ["private/repo"],
+              me: {
+                checkpoints: 1,
+                sessions: 2,
+                skills: [{ skill: "s", count: 1, repo: "r" }],
+                x: 1,
+              },
+            },
+            gone: null,
+          },
+        }),
+      ),
+    )
+    const body = await (await worker.fetch(request(window(), cookie), env())).json()
+    expect(body).toEqual({
+      ...projected,
+      agents: {
+        codex: {
+          agentId: "codex",
+          agentLabel: "Codex",
+          me: { checkpoints: 1, sessions: 2, skills: [{ skill: "s", count: 1 }] },
+        },
+        gone: null,
+      },
+    })
+    expect(JSON.stringify(body)).not.toContain("private/repo")
+  })
+
+  it.each([
+    ["wrong since", { since: "2026-02-01T00:00:00.000Z" }],
+    ["wrong until", { until: "2026-12-31T00:00:00.000Z" }],
+    ["daily before window", { daily: [{ date: "2025-12-31", count: 1 }] }],
+    ["daily at until", { daily: [{ date: "2027-01-01", count: 1 }] }],
+    ["negative count", { daily: [{ date: "2026-03-01", count: -1 }] }],
+    ["non-numeric tokens", { summary: { me: { sessions: 1, checkpoints: 1, tokens: "5" } } }],
+    ["array body", []],
+    ["string body", "recap"],
+  ])("fails closed on %s", async (_name, override) => {
+    const { cookie } = await login()
+    upstream(() =>
+      json(
+        Array.isArray(override) || typeof override === "string" ? override : upstreamBody(override),
+      ),
+    )
+    const res = await worker.fetch(request(window(), cookie), env())
+    expect(res.status).toBe(502)
+    expectPrivate(res)
+    expect(await res.json()).toEqual({ error: "unavailable" })
+  })
+
+  it("rejects upstream redirects without following", async () => {
+    const { cookie } = await login()
+    upstream(
+      () => new Response(null, { status: 302, headers: { location: "https://evil.example/x" } }),
+    )
+    const res = await worker.fetch(request(window(), cookie), env())
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: "unavailable" })
+    expect(recapCalls()).toHaveLength(1)
+    expect(network.mock.calls.some(([u]) => String(u).includes("evil.example"))).toBe(false)
+  })
+
+  it.each([401, 403, 500])("passes upstream %s through without its body", async (status) => {
+    const { cookie } = await login()
+    upstream(() => new Response("secret internals", { status }))
+    const res = await worker.fetch(request(window(), cookie), env())
+    expect(res.status).toBe(status)
+    expectPrivate(res)
+    const text = await res.text()
+    expect(text).not.toContain("secret internals")
+    expect(JSON.parse(text)).toMatchObject({ error: "upstream_error", status })
+  })
+
+  it("returns 401 not_signed_in without a cookie", async () => {
+    const before = network.mock.calls.length
+    const res = await worker.fetch(request(window()), env())
+    expect(res.status).toBe(401)
+    expectPrivate(res)
+    expect(await res.json()).toEqual({ error: "not_signed_in" })
+    expect(res.headers.get("set-cookie")).toBeNull()
+    expect(network).toHaveBeenCalledTimes(before)
+  })
+
+  it("returns 401 session_expired and clears an invalid cookie", async () => {
+    const { cookie } = await login()
+    const res = await worker.fetch(request(window(), cookie + "tampered"), env())
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: "session_expired" })
+    expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+    expect(recapCalls()).toHaveLength(0)
+  })
+
+  it("returns session_expired when the session lapses during the upstream read", async () => {
+    const { cookie } = await login()
+    upstream(() => {
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 8 * 3600 * 1000)
+      return json(upstreamBody())
+    })
+    const res = await worker.fetch(request(window(), cookie), env())
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: "session_expired" })
+    expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+  })
+
+  it.each(["success", "upstream 500", "redirect", "projection failure", "network error"])(
+    "applies the successor cookie on %s",
+    async (outcome) => {
+      const { cookie } = await login()
+      replacement = "ents_successor"
+      upstream(() => {
+        if (outcome === "upstream 500") return new Response(null, { status: 500 })
+        if (outcome === "redirect") return new Response(null, { status: 302 })
+        if (outcome === "network error") throw new Error("down")
+        return json(outcome === "success" ? upstreamBody() : [])
+      })
+      const res = await worker.fetch(request(window(), cookie), env())
+      const successor = res.headers.get("set-cookie")!
+      expect(successor).toContain("__Host-uw_session=")
+      expect(successor).not.toContain("Max-Age=0")
+      expect((await unseal(successor.split(";")[0]!)).ticket).toBe("ents_successor")
+    },
+  )
+
+  it("ignores env ENTIRE_API_BASE_URL and ENTIRE_TOKEN", async () => {
+    const { cookie } = await login()
+    upstream(() => json(upstreamBody()))
+    await worker.fetch(request(window(), cookie), env())
+    const [url, init] = recapCalls()[0]!
+    expect(String(url)).toContain(active.apis.us)
+    expect(JSON.stringify(init?.headers)).not.toContain("owner-secret")
+    expect(network.mock.calls.some(([u]) => String(u).includes("evil.example"))).toBe(false)
+  })
+})
 const DYNAMIC = ["/auth/login", "/auth/callback?code=x&state=x", "/api/me"]
 function expectUntouched() {
   expect(kv.get).not.toHaveBeenCalled()

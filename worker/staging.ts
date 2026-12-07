@@ -1,6 +1,7 @@
 import { completeLogin, HOSTED_POLICY, loadSession, logout, startLogin } from "./auth"
+import { calendarWindow, readData, SessionExpired } from "./data"
 import { resolveProfile } from "./deployment"
-import { prepareTickets, TICKETS, unconfirmedLogout } from "./tickets"
+import { clearTicket, prepareTickets, TICKETS, unconfirmedLogout } from "./tickets"
 
 interface HostedEnv extends Record<string, unknown> {
   ASSETS: { fetch(request: Request): Promise<Response> }
@@ -28,6 +29,7 @@ export default {
           !url.search
         : request.method === "GET" &&
           ((path === "/auth/login" && !url.search) ||
+            (path === "/api/recap" && calendarWindow(params)) ||
             (path === "/auth/callback" &&
               (!params.has("iss") || params.get("iss") === profile.issuer) &&
               [...params.keys()].every((key) => ["code", "state", "error", "iss"].includes(key)) &&
@@ -48,7 +50,12 @@ export default {
       if (path === "/auth/login") response = await startLogin(auth, url)
       else if (path === "/auth/callback") response = await completeLogin(auth, url, request)
       else if (path === "/auth/logout") response = await logout(auth, request, url)
-      else {
+      else if (path === "/api/recap") {
+        const session = await loadSession(auth, request)
+        if (!session)
+          response = reply({ error: tickets.cookie ? "session_expired" : "not_signed_in" }, 401)
+        else response = await readData(path, params, session)
+      } else {
         const session = await loadSession(auth, request)
         response = reply(
           {
@@ -60,8 +67,11 @@ export default {
           200,
         )
       }
-    } catch {
-      response = reply({ error: "unavailable" }, 502)
+    } catch (error) {
+      if (error instanceof SessionExpired) {
+        tickets.cookie = clearTicket
+        response = reply({ error: "session_expired" }, 401)
+      } else response = reply({ error: "unavailable" }, 502)
     }
     const headers = new Headers(response.headers)
     headers.set("cache-control", "private, no-store")

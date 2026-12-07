@@ -44,6 +44,8 @@ export interface Session {
   displayName?: string
   /** Epoch ms. Past this the access token is refreshed before the next upstream read. */
   expiresAt: number
+  /** Hosted only: the account's home-region API origin, from the verified token claims. */
+  apiBase?: string
   /**
    * How the credential arrived. A pasted token comes with no refresh token, so its expiry is
    * terminal rather than something to work around, and the deck has to say so differently.
@@ -169,6 +171,7 @@ export async function loadSession(env: AuthEnv, request: Request): Promise<Sessi
             handle: state.handle,
             displayName: state.displayName,
             expiresAt: Math.min(state.exp, claims.exp) * 1000,
+            apiBase: claims.apiBase,
           }
         }
       }
