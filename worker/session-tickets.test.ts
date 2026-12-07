@@ -719,7 +719,7 @@ it.each([503, 302, 0, "missing", "nonstring"])(
   },
 )
 
-it.each(["/api/words", "/api/sessions", "/api/trails"])(
+it.each(["/api/sessions", "/api/trails"])(
   "keeps authenticated data route %s denied before ticket or account API use",
   async (path) => {
     const { cookie } = await login()
@@ -735,6 +735,336 @@ it.each(["/api/words", "/api/sessions", "/api/trails"])(
     expect(kv.get).not.toHaveBeenCalled()
   },
 )
+describe("hosted words", () => {
+  const FRAGMENT = "/api/v1/me/sessions"
+  const SENTINEL = "SENTINEL-prompt-4471"
+  const QUERY =
+    "timeframe=last-6-months&limit=1000&since=2026-01-01T00:00:00Z&until=2026-12-31T23:59:59Z"
+  const row = (id: string, extra: Record<string, unknown> = {}) => ({
+    sessionId: id,
+    startedAt: "2026-03-01T10:00:00Z",
+    prompt: `please refactor widget code ${id === "s1" ? SENTINEL : ""}`,
+    repo: "private/repo",
+    name: "private name",
+    ...extra,
+  })
+  const body = (rows: unknown = [row("s1"), row("s2")]) => ({ sessions: rows, user: { id: "u1" } })
+  const MODEL_ANSWER = {
+    terms: ["refactor widget"],
+    observation: "You often ask for a refactor of one widget at a time.",
+  }
+  let ai: { run: ReturnType<typeof vi.fn> }
+  let upstreamBody: () => Response | Promise<Response>
+  const post = (cookie = "", origin = active.origin) =>
+    request("/api/words", cookie, origin, "POST")
+  const call = (cookie: string, bindings = env({ AI: ai })) => worker.fetch(post(cookie), bindings)
+  const sessionCalls = () => network.mock.calls.filter(([url]) => String(url).includes(FRAGMENT))
+  const wordPuts = () =>
+    vi.mocked(kv.put).mock.calls.filter(([key]) => String(key).startsWith("words:"))
+  const wordGets = () =>
+    vi.mocked(kv.get).mock.calls.filter(([key]) => String(key).startsWith("words:"))
+  const lapse = () => vi.spyOn(Date, "now").mockReturnValue(Date.now() + 8 * 3600 * 1000)
+  const expectExpired = async (res: Response) => {
+    expect(res.status).toBe(401)
+    expect(res.headers.get("cache-control")).toBe("private, no-store")
+    expect(await res.json()).toEqual({ error: "session_expired" })
+    expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+    expect(wordPuts()).toHaveLength(0)
+  }
+  const signIn = async () => {
+    used = false
+    const { cookie } = await login()
+    vi.mocked(kv.put).mockClear()
+    vi.mocked(kv.get).mockClear()
+    return cookie
+  }
+  beforeEach(() => {
+    ai = { run: vi.fn(async () => ({ response: JSON.stringify(MODEL_ANSWER) })) }
+    upstreamBody = () => json(body())
+    const rest = network.getMockImplementation() as typeof fetch
+    network.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes(FRAGMENT) ? upstreamBody() : rest(input, init),
+    )
+  })
+
+  describe.each(Object.values(PROFILES))("$name profile", (selected) => {
+    beforeEach(() => {
+      active = selected
+    })
+    it.each(Object.keys(selected.apis))(
+      "analyzes the signed-in account's %s home region sessions",
+      async (region) => {
+        home = region
+        const cookie = await signIn()
+        const res = await call(cookie)
+        expect(res.status).toBe(200)
+        expect(res.headers.get("cache-control")).toBe("private, no-store")
+        expect(await res.json()).toMatchObject({
+          sessions: 2,
+          words: [{ term: "refactor widget", count: 2, sessions: 2 }],
+          observation: MODEL_ANSWER.observation,
+          model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        })
+        expect(sessionCalls()).toHaveLength(1)
+        const [url, init] = sessionCalls()[0]!
+        expect(String(url)).toBe(
+          `${selected.apis[region]}${FRAGMENT}?${new URLSearchParams(QUERY)}`,
+        )
+        expect(init?.redirect).toBe("manual")
+        expect(init?.signal).toBeInstanceOf(AbortSignal)
+        expect(init?.headers).toMatchObject({
+          authorization: expect.stringMatching(/^Bearer header\./),
+          accept: "application/json",
+        })
+        expect(JSON.stringify(network.mock.calls)).not.toContain("evil.example")
+        expect(JSON.stringify(network.mock.calls)).not.toContain("owner-secret")
+      },
+    )
+  })
+
+  describe("admission", () => {
+    it.each([
+      ["GET", "/api/words", undefined],
+      ["PUT", "/api/words", undefined],
+      ["DELETE", "/api/words", undefined],
+      ["HEAD", "/api/words", undefined],
+      ["POST", "/api/words?x=1", undefined],
+      ["POST", "/api/words/", undefined],
+      ["POST", "/api/words", "missing"],
+      ["POST", "/api/words", "http://unwrapped.partial.to"],
+      ["POST", "/api/words", "other"],
+      ["POST", "/api/words", "https://evil.example"],
+    ])("denies %s %s with origin %s before any read", async (method, path, origin) => {
+      const cookie = await signIn()
+      const other = PROFILES.production.origin
+      const headers: Record<string, string> = { cookie }
+      if (origin !== "missing")
+        headers.origin = origin === "other" ? other : (origin ?? active.origin)
+      const res = await worker.fetch(
+        new Request(active.origin + path, { method, headers }),
+        env({ AI: ai }),
+      )
+      expect(res.status).toBe(403)
+      expect(res.headers.get("set-cookie")).toBeNull()
+      expect(wordGets()).toHaveLength(0)
+      expect(sessionCalls()).toHaveLength(0)
+      expect(ai.run).not.toHaveBeenCalled()
+    })
+    it("denies a signed-in POST when the cookie key is missing", async () => {
+      const cookie = await signIn()
+      const before = network.mock.calls.length
+      const res = await call(cookie, env({ AI: ai, STAGING_COOKIE_KEY: undefined }))
+      expect(res.status).toBe(403)
+      expect(network).toHaveBeenCalledTimes(before)
+      expect(wordGets()).toHaveLength(0)
+    })
+  })
+
+  describe("authentication and expiry", () => {
+    it("answers 401 not_signed_in without a cookie, touching nothing", async () => {
+      const before = network.mock.calls.length
+      const res = await call("")
+      expect(res.status).toBe(401)
+      expect(await res.json()).toEqual({ error: "not_signed_in" })
+      expect(res.headers.get("set-cookie")).toBeNull()
+      expect(network).toHaveBeenCalledTimes(before)
+      expect(kv.get).not.toHaveBeenCalled()
+    })
+    it("clears an invalid cookie", async () => {
+      const cookie = await signIn()
+      await expectExpired(await call(cookie + "tampered"))
+      expect(sessionCalls()).toHaveLength(0)
+      expect(wordGets()).toHaveLength(0)
+    })
+    it.each([
+      ["ticket", () => lapse()],
+      ["token", () => vi.spyOn(Date, "now").mockReturnValue(Date.now() + 90000)],
+    ])("expires when the %s has lapsed before the request", async (kind, advance) => {
+      if (kind === "token") lifetime = 60
+      const cookie = await signIn()
+      advance()
+      await expectExpired(await call(cookie))
+      expect(sessionCalls()).toHaveLength(0)
+      expect(wordGets()).toHaveLength(0)
+      expect(ai.run).not.toHaveBeenCalled()
+    })
+    it("expires when the session lapses during the cache read and discards the cached body", async () => {
+      const cookie = await signIn()
+      await call(cookie)
+      vi.mocked(kv.put).mockClear()
+      vi.mocked(kv.get).mockImplementation((async (key: string) => {
+        if (key.startsWith("words:")) lapse()
+        return JSON.parse(store.get(key) ?? "null")
+      }) as never)
+      const res = await call(cookie)
+      await expectExpired(res)
+      expect(sessionCalls()).toHaveLength(1)
+    })
+    it("expires when the session lapses during the upstream read", async () => {
+      const cookie = await signIn()
+      upstreamBody = () => (lapse(), json(body()))
+      await expectExpired(await call(cookie))
+      expect(ai.run).not.toHaveBeenCalled()
+    })
+    it("expires when the session lapses during the AI run and caches nothing", async () => {
+      const cookie = await signIn()
+      ai.run.mockImplementation(async () => (lapse(), { response: JSON.stringify(MODEL_ANSWER) }))
+      const res = await call(cookie)
+      await expectExpired(res)
+    })
+    it("clears rather than rotates the cookie when the session lapses mid-read", async () => {
+      const cookie = await signIn()
+      replacement = "ents_successor"
+      upstreamBody = () => (lapse(), json(body()))
+      const res = await call(cookie)
+      expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
+      expect(res.headers.get("set-cookie")).not.toContain("ents_successor")
+    })
+  })
+
+  describe("upstream handling", () => {
+    it("never follows a redirect", async () => {
+      const cookie = await signIn()
+      upstreamBody = () =>
+        new Response(null, { status: 302, headers: { location: "https://evil.example/x" } })
+      const res = await call(cookie)
+      expect(res.status).toBe(502)
+      expect(await res.json()).toEqual({ error: "unavailable" })
+      expect(JSON.stringify(network.mock.calls)).not.toContain("evil.example")
+      expect(wordPuts()).toHaveLength(0)
+    })
+    it.each([401, 403, 500])("passes upstream %s through without its body", async (status) => {
+      const cookie = await signIn()
+      upstreamBody = () => new Response("secret internals", { status })
+      const res = await call(cookie)
+      expect(res.status).toBe(status)
+      const text = await res.text()
+      expect(text).not.toContain("secret internals")
+      expect(JSON.parse(text)).toMatchObject({ error: "upstream_error", status })
+    })
+    it.each([
+      ["non-array sessions", { sessions: "nope" }],
+      ["missing sessions", {}],
+      ["string body", "text"],
+    ])("answers 502 and caches nothing for %s", async (_name, malformed) => {
+      const cookie = await signIn()
+      upstreamBody = () => json(malformed)
+      const res = await call(cookie)
+      expect(res.status).toBe(502)
+      expect(await res.json()).toEqual({ error: "unavailable" })
+      expect(wordPuts()).toHaveLength(0)
+      expect(ai.run).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("privacy", () => {
+    it("keeps prompts and extra upstream fields out of every output", async () => {
+      const logs = spyConsole()
+      const cookie = await signIn()
+      const res = await call(cookie)
+      const sinks = [
+        await res.text(),
+        JSON.stringify(vi.mocked(kv.put).mock.calls),
+        JSON.stringify(ai.run.mock.calls),
+        JSON.stringify(logs.map((spy) => spy.mock.calls)),
+      ]
+      expect(ai.run).toHaveBeenCalledTimes(1)
+      expect(Object.keys(ai.run.mock.calls[0]![1]).sort()).toEqual([
+        "max_tokens",
+        "messages",
+        "response_format",
+        "temperature",
+      ])
+      for (const sink of sinks)
+        for (const secret of [SENTINEL, "private/repo", "private name"])
+          expect(sink).not.toContain(secret)
+      const table = JSON.parse(ai.run.mock.calls[0]![1].messages[1].content)
+      for (const entry of table)
+        expect(Object.keys(entry).sort()).toEqual(["count", "sessions", "term"])
+    })
+  })
+
+  describe("AI outcomes and caching", () => {
+    it("caches a model result for a day", async () => {
+      const cookie = await signIn()
+      await call(cookie)
+      expect(wordPuts()).toHaveLength(1)
+      const [key, value, options] = wordPuts()[0]!
+      expect(key).toMatch(/^words:v1:2026:[0-9a-f]{16}$/)
+      expect(options).toEqual({ expirationTtl: 86400 })
+      expect(JSON.parse(String(value)).model).not.toBeNull()
+    })
+    it.each([
+      ["throws", () => ai.run.mockRejectedValue(new Error("down")), true],
+      ["is absent", () => undefined, false],
+    ])("falls back without caching when the AI %s", async (_name, arrange, bound) => {
+      arrange()
+      const cookie = await signIn()
+      const res = await call(cookie, env(bound ? { AI: ai } : {}))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({
+        model: null,
+        observation: null,
+        words: expect.arrayContaining([{ term: "refactor", count: 2, sessions: 2 }]),
+      })
+      expect(wordPuts()).toHaveLength(0)
+    })
+    it("caches an empty result", async () => {
+      const cookie = await signIn()
+      upstreamBody = () => json(body([]))
+      const res = await call(cookie)
+      expect(await res.json()).toMatchObject({ sessions: 0, words: [], model: null })
+      expect(wordPuts()).toHaveLength(1)
+    })
+    it("serves a cached result without reading upstream or AI", async () => {
+      const cookie = await signIn()
+      const first = await (await call(cookie)).json()
+      const res = await call(cookie)
+      expect(await res.json()).toEqual(first)
+      expect(sessionCalls()).toHaveLength(1)
+      expect(ai.run).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe("cache identity", () => {
+    const keyAfter = async (cookie: string) => {
+      vi.mocked(kv.put).mockClear()
+      await call(cookie)
+      return wordPuts()[0]![0] as string
+    }
+    it("separates accounts, sessions and profiles, even for the same handle", async () => {
+      const keys = [await keyAfter(await signIn()), await keyAfter(await signIn())]
+      handle = "bob"
+      keys.push(await keyAfter(await signIn()))
+      handle = "alice"
+      active = PROFILES.production
+      keys.push(await keyAfter(await signIn()))
+      expect(new Set(keys).size).toBe(4)
+    })
+    it("survives bearer renewal through the successor cookie", async () => {
+      const cookie = await signIn()
+      replacement = "ents_successor"
+      const first = await call(cookie)
+      const successor = first.headers.get("set-cookie")!.split(";")[0]!
+      expect(wordPuts()).toHaveLength(1)
+      const second = await call(successor)
+      expect(second.status).toBe(200)
+      expect(sessionCalls()).toHaveLength(1)
+      expect(wordPuts()).toHaveLength(1)
+      expect(second.headers.get("set-cookie")).toContain("__Host-uw_session=")
+      expect(second.headers.get("cache-control")).toBe("private, no-store")
+    })
+    it("preserves the successor cookie on success and failure", async () => {
+      const cookie = await signIn()
+      replacement = "ents_successor"
+      upstreamBody = () => new Response(null, { status: 500 })
+      const res = await call(cookie)
+      expect((await unseal(res.headers.get("set-cookie")!.split(";")[0]!)).ticket).toBe(
+        "ents_successor",
+      )
+    })
+  })
+})
 describe("hosted recap", () => {
   const SINCE = "2026-01-01T00:00:00.000Z"
   const UNTIL = "2027-01-01T00:00:00.000Z"

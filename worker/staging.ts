@@ -2,9 +2,11 @@ import { completeLogin, HOSTED_POLICY, loadSession, logout, startLogin } from ".
 import { activityQuery, calendarWindow, readData, SessionExpired } from "./data"
 import { resolveProfile } from "./deployment"
 import { clearTicket, prepareTickets, TICKETS, unconfirmedLogout } from "./tickets"
+import { readWords } from "./words"
 
 interface HostedEnv extends Record<string, unknown> {
   ASSETS: { fetch(request: Request): Promise<Response> }
+  AI?: Ai
 }
 const reply = (body: unknown, status: number) =>
   Response.json(body, { status, headers: { "cache-control": "private, no-store" } })
@@ -23,7 +25,7 @@ export default {
     if (url.origin !== profile.origin) return reply({ error: "unavailable" }, 403)
     const allowed =
       me ||
-      (path === "/auth/logout"
+      (path === "/auth/logout" || path === "/api/words"
         ? request.method === "POST" &&
           request.headers.get("origin") === profile.origin &&
           !url.search
@@ -51,10 +53,11 @@ export default {
       if (path === "/auth/login") response = await startLogin(auth, url)
       else if (path === "/auth/callback") response = await completeLogin(auth, url, request)
       else if (path === "/auth/logout") response = await logout(auth, request, url)
-      else if (path === "/api/recap" || path === "/api/activity") {
+      else if (path === "/api/recap" || path === "/api/activity" || path === "/api/words") {
         const session = await loadSession(auth, request)
         if (!session)
           response = reply({ error: tickets.cookie ? "session_expired" : "not_signed_in" }, 401)
+        else if (path === "/api/words") response = await readWords(session, sessions, env.AI)
         else response = await readData(path, params, session)
       } else {
         const session = await loadSession(auth, request)
