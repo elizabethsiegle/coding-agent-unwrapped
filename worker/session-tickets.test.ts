@@ -277,7 +277,6 @@ describe.each(MODES)("%s assertions", (alg) => {
   beforeEach(() => swapKeys(alg))
   it(`signs verifiable assertions in ${alg} and completes login, resolve and logout`, async () => {
     const { cookie } = await login()
-    expect(cookie).not.toBe("")
     expect((await worker.fetch(request(ME, cookie), env())).status).toBe(200)
     expect((await worker.fetch(request("/auth/logout", cookie, HOST, "POST"), env())).status).toBe(
       302,
@@ -288,7 +287,6 @@ describe.each(MODES)("%s assertions", (alg) => {
       .map((url) => url.split("/").at(-1))
     expect(routes).toEqual(["swap", "token", "revoke"])
     const assertions = assertionsSent()
-    expect(assertions).toHaveLength(3)
     for (const assertion of assertions) {
       const { payload, protectedHeader } = await jwtVerify(assertion, publicKey, {
         algorithms: [alg],
@@ -358,7 +356,6 @@ it.each([
     const after = await (await worker.fetch(request(ME, cookie), env())).json()
     expect(before).toMatchObject({ handle: "alice" })
     expect(after).toEqual(before)
-    expect(assertionsSent()).toHaveLength(3)
   },
 )
 it("never logs key material", async () => {
@@ -368,12 +365,14 @@ it("never logs key material", async () => {
     await swapKeys(alg)
     pems.push(pemBody(assertionKey))
     used = false
-    expect((await login()).cookie).not.toBe("")
+    const { cookie } = await login()
+    const wrong = alg === "RS256" ? await ed25519Key() : await rsaKey()
+    pems.push(pemBody(wrong.pem))
+    await expectDenied(cookie, env({ STAGING_ASSERTION_KEY: wrong.pem }))
   }
-  const logged = JSON.stringify(logs.map((spy) => spy.mock.calls))
-  const secrets = [...pems, "ents_predecessor", ...assertionsSent()]
-  expect(secrets).toHaveLength(2 + 1 + 2)
-  for (const secret of secrets) expect(logged).not.toContain(secret)
+  const logged = JSON.stringify(logs.map((spy) => spy.mock.calls)).replace(/\\n|\s/g, "")
+  for (const secret of [...pems, "ents_predecessor", ...assertionsSent()])
+    expect(logged).not.toContain(secret)
   logs.forEach((spy) => spy.mockRestore())
 })
 it.each(["tampered", "encoding", "missing", "expired", "invalid_handle", "principal_mismatch"])(

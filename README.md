@@ -38,23 +38,25 @@ Operators must supply, per environment, `STAGING_ASSERTION_KEY`/`STAGING_ASSERTI
 `*_ASSERTION_ALG=EdDSA`, or an RSA PKCS8 PEM of at least 3072 bits with `*_ASSERTION_ALG=RS256`.
 The value is exact and case-sensitive, and another environment's value never applies. A missing
 or other value, a key of the other kind, RSA-2048, EC or a public-only key disables sign-in/reads.
-Core must hold the matching public key for this client. Deployed Core (latest main 6a0ac49)
-registers assertion keys only as Ed25519, so RS256 is forward preparation until ENT-4497 is
-deployed. Production selection is operator-owned; `wrangler.jsonc` sets neither key nor algorithm.
+Core must hold the matching public key for this client. Core's main branch at 6a0ac49
+registers assertion keys only as Ed25519 (what is deployed is confirmed in step 1 below), so
+RS256 is forward preparation until ENT-4497 is deployed. Production selection is operator-owned; `wrangler.jsonc` sets neither key nor algorithm.
 Provisioning and enablement are future work.
 Production remains disabled, unbound and unrouted; this change provisions nothing.
 
 ### Operator rotation
 
-Use `EdDSA` or `RS256` exactly, in `STAGING_ASSERTION_ALG` or `PRODUCTION_ASSERTION_ALG`.
-
 1. Confirm Core accepts the target algorithm for this client.
 2. Register the new public key for the same client id alongside the old one.
-3. Set `*_ASSERTION_KEY` and `*_ASSERTION_ALG` together. Keep `*_COOKIE_KEY` unchanged.
+3. Change `*_ASSERTION_KEY` and `*_ASSERTION_ALG` in a single deployment. Applying them one at
+   a time pairs the new key with the old algorithm for a while, which denies sign-in and reads;
+   logouts in that window only clear the cookie locally without revoking at Core, so tickets
+   stay valid up to their 2h cap. Keep `*_COOKIE_KEY` unchanged.
 4. Verify `/api/me` for an existing session, then a new sign-in.
 5. Only then remove the old public key.
 
-Rollback: restore the old key and algorithm together. This works only while the old public key
+Rollback: restore the old key and algorithm in a single deployment, for the same reason as
+step 3. This works only while the old public key
 is still registered, that is, before step 5 (removing it) has run.
 
 Assumptions not verified against live Core: the same client keeps working, overlapping public
