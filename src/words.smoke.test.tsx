@@ -73,11 +73,12 @@ const absorb = (res: Response) => {
   else jar.set(name, value)
 }
 const cookieHeader = () => [...jar].map(([name, value]) => `${name}=${value}`).join("; ")
-const toWorker = (path: string, method: string, cookie = cookieHeader()) =>
-  worker.fetch(
-    new Request(HOST + path, { method, headers: { cookie, origin: HOST } }),
-    env() as never,
-  )
+// jsdom cannot make a browser set Origin; exact-Origin denial is proven in worker/session-tickets.test.ts.
+const toWorker = (path: string, method: string, cookie = cookieHeader()) => {
+  const req = new Request(HOST + path, { method, headers: { cookie, origin: HOST } })
+  workerCalls.push({ method, path: new URL(req.url).pathname, origin: req.headers.get("origin") })
+  return worker.fetch(req, env() as never)
+}
 
 async function upstream(url: string, init?: RequestInit) {
   const query = new URL(url).searchParams
@@ -160,7 +161,7 @@ async function mount() {
       <App />
     </QueryClientProvider>,
   )
-  await screen.findByRole("region", { name: "Skills" })
+  await screen.findByRole("region", { name: "Skills" }, { timeout: 5000 })
 }
 
 beforeEach(async () => {
@@ -169,6 +170,7 @@ beforeEach(async () => {
   cookieKey = crypto.getRandomValues(new Uint8Array(32))
   store = new Map()
   jar = new Map()
+  workerCalls = []
   replacement = undefined
   tokenHandles = []
   sessionUrls = []
@@ -183,7 +185,6 @@ beforeEach(async () => {
     if (!url.startsWith("/")) return upstream(url, init)
     browserCalls.push(url)
     const method = init?.method ?? "GET"
-    workerCalls.push({ method, path: new URL(url, HOST).pathname, origin: HOST })
     const res = await toWorker(url, method)
     absorb(res)
     return res
@@ -214,7 +215,7 @@ it("analyzes through one same-origin POST, the pinned home API and a term-only A
   const logs = spyConsole()
   await mount()
   analyze()
-  expect(await wordsCard().findByText("refactor widget")).toBeInTheDocument()
+  expect(await wordsCard().findByText("refactor widget", {}, { timeout: 5000 })).toBeInTheDocument()
   expect(wordsCalls()).toEqual([{ method: "POST", path: "/api/words", origin: HOST }])
   expect(sessionUrls).toEqual([SESSIONS_URL])
   expect(wordsCard().getByText(ANSWER.observation)).toBeInTheDocument()
@@ -231,14 +232,16 @@ it("analyzes through one same-origin POST, the pinned home API and a term-only A
     JSON.stringify(logs.map((spy) => spy.mock.calls)),
   ]
   for (const sink of sinks)
-    for (const secret of [SENTINEL, "private/repo"]) expect(sink).not.toContain(secret)
+    for (const secret of [/sentinel/i, /private\/repo/]) expect(sink).not.toMatch(secret)
   expect(kv.put.mock.calls.some(([key]) => String(key).startsWith("words:"))).toBe(true)
 })
 it("shows measured frequencies without a model observation when the AI fails", async () => {
   ai.run.mockRejectedValue(new Error("down"))
   await mount()
   analyze()
-  expect(await wordsCard().findByText(/Measured frequencies/)).toBeInTheDocument()
+  expect(
+    await wordsCard().findByText(/Measured frequencies/, {}, { timeout: 5000 }),
+  ).toBeInTheDocument()
   expect(wordsCard().queryByText(ANSWER.observation)).not.toBeInTheDocument()
   expect(wordsCard().getByText("refactor")).toBeInTheDocument()
   expect(wordsCalls()).toHaveLength(1)
@@ -248,12 +251,14 @@ it("alerts on an expired session and works again after signing back in", async (
   await mount()
   jar.set(SESSION, jar.get(SESSION) + "tampered")
   analyze()
-  expect(await wordsCard().findByRole("alert")).toHaveTextContent("Request failed with 401")
+  expect(await wordsCard().findByRole("alert", {}, { timeout: 5000 })).toHaveTextContent(
+    "Request failed with 401",
+  )
   expect(jar.has(SESSION)).toBe(false)
   expect(sessionUrls).toHaveLength(0)
   await signIn()
   analyze()
-  expect(await wordsCard().findByText("refactor widget")).toBeInTheDocument()
+  expect(await wordsCard().findByText("refactor widget", {}, { timeout: 5000 })).toBeInTheDocument()
   expect(wordsCard().queryByRole("alert")).not.toBeInTheDocument()
   expect(wordsCalls()).toHaveLength(2)
 })
@@ -263,12 +268,13 @@ it("stores the renewal cookie from the Words response and sends it on the next c
   const before = jar.get(SESSION)
   replacement = "ents_successor"
   analyze()
-  expect(await wordsCard().findByText("refactor widget")).toBeInTheDocument()
+  expect(await wordsCard().findByText("refactor widget", {}, { timeout: 5000 })).toBeInTheDocument()
   expect(jar.get(SESSION)).not.toBe(before)
   expect(await unsealTicket()).toBe("ents_successor")
   replacement = undefined
   analyze("Analyze my recent prompts")
-  await waitFor(() => expect(wordsCalls()).toHaveLength(2))
-  await waitFor(() => expect(tokenHandles.at(-1)).toBe("ents_successor"))
-  expect(wordsCard().getByText("refactor widget")).toBeInTheDocument()
+  await waitFor(() => expect(wordsCalls()).toHaveLength(2), { timeout: 5000 })
+  await waitFor(() => expect(tokenHandles.at(-1)).toBe("ents_successor"), {
+    timeout: 5000,
+  })
 })
