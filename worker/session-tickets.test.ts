@@ -7,6 +7,7 @@ import { completeLogin, HOSTED_POLICY, startLogin } from "./auth"
 import { readData, SessionExpired } from "./data"
 import { PROFILES, type Profile } from "./deployment"
 import worker from "./staging"
+import { assertionKeys, rsaKey } from "./testKeys"
 
 const HOST = "https://unwrapped.partial.to"
 const ISSUER = "https://us.auth.partial.to"
@@ -91,9 +92,7 @@ async function login(issuer = `&iss=${active.issuer}`) {
   }
 }
 beforeEach(async () => {
-  const keys = await generateKeyPair("EdDSA", { extractable: true })
-  assertionKey = await exportPKCS8(keys.privateKey)
-  publicKey = keys.publicKey
+  ;({ pem: assertionKey, publicKey } = await assertionKeys())
   cookieKey = crypto.getRandomValues(new Uint8Array(32))
   active = PROFILES.staging
   replacement = ticketFailure = bootstrapFailure = undefined
@@ -157,10 +156,10 @@ beforeEach(async () => {
           issuer: active.clientId,
           subject: active.clientId,
           audience: active.issuer,
-          algorithms: ["EdDSA"],
+          algorithms: ["RS256"],
         },
       )
-      expect(protectedHeader.alg).toBe("EdDSA")
+      expect(protectedHeader.alg).toBe("RS256")
       expect(payload.exp! - payload.iat!).toBe(60)
       expect(payload.jti).toMatch(/^[0-9a-f-]{36}$/)
       if (ticketFailure)
@@ -247,6 +246,29 @@ it.each(["ASSERTION_KEY", "COOKIE_KEY"])(
     expect(network).toHaveBeenCalledTimes(before)
   },
 )
+it("signs assertions that verify only under the configured RSA key", async () => {
+  await login()
+  const { publicKey: other } = await rsaKey()
+  const body = network.mock.calls.find(([url]) => String(url).endsWith("/swap"))![1]!.body
+  const assertion = new URLSearchParams(String(body)).get("client_assertion")!
+  await expect(jwtVerify(assertion, other, { algorithms: ["RS256"] })).rejects.toThrow()
+})
+it.each([
+  ["RSA-2048", "RS256", { modulusLength: 2048 }],
+  ["Ed25519", "EdDSA", {}],
+  ["EC P-256", "ES256", {}],
+] as const)("%s assertion keys deny like a malformed key", async (_kind, alg, options) => {
+  const { cookie } = await login()
+  const { privateKey } = await generateKeyPair(alg, { extractable: true, ...options })
+  const pem = await exportPKCS8(privateKey)
+  const bindings = env({ STAGING_ASSERTION_KEY: pem })
+  expect((await worker.fetch(request("/auth/login"), bindings)).status).toBe(403)
+  expect(await (await worker.fetch(request(ME, cookie), bindings)).json()).toEqual({
+    handle: null,
+    mode: null,
+    signInAvailable: false,
+  })
+})
 it.each(["tampered", "encoding", "missing", "expired", "invalid_handle", "principal_mismatch"])(
   "logout never confirms %s without Core success",
   async (failure) => {

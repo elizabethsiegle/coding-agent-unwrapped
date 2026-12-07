@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { exportPKCS8, generateKeyPair, jwtDecrypt } from "jose"
+import { jwtDecrypt } from "jose"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { PROFILES } from "../worker/deployment"
 import worker from "../worker/staging"
+import { assertionKeys } from "../worker/testKeys"
 import { App } from "./App"
 
 declare global {
@@ -169,8 +170,7 @@ async function mount() {
 afterEach(() => vi.restoreAllMocks())
 
 beforeEach(async () => {
-  const keys = await generateKeyPair("EdDSA", { extractable: true })
-  assertionKey = await exportPKCS8(keys.privateKey)
+  assertionKey = (await assertionKeys()).pem
   cookieKey = crypto.getRandomValues(new Uint8Array(32))
   store = new Map()
   jar = new Map()

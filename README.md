@@ -33,7 +33,8 @@ KV holds only short-lived browser-bound PKCE state. Account credentials stay req
 a host-only HttpOnly/Secure/SameSite=Lax JWE seals the Core ticket with an immutable <=2h cap.
 Logout confirms Core revocation or reports local-only sign-out; issued bearers remain broad.
 Operators must supply selected `STAGING_ASSERTION_KEY`/`STAGING_COOKIE_KEY` or
-`PRODUCTION_ASSERTION_KEY`/`PRODUCTION_COOKIE_KEY` (Ed25519 PKCS8 / base64 32-byte key).
+`PRODUCTION_ASSERTION_KEY`/`PRODUCTION_COOKIE_KEY` (RSA PKCS8 PEM, modulus >= 3072 bits, signed RS256 / base64 32-byte key). Core must hold the
+matching RSA public key; do not enable until deployed Core (ENT-4497) accepts it for sessions.
 Missing keys disable sign-in/reads. Provisioning and enablement are future work.
 Production remains disabled, unbound and unrouted; this change provisions nothing.
 

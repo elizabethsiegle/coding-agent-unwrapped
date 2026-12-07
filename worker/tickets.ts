@@ -24,6 +24,8 @@ export const unconfirmedLogout = () =>
     "Signed out locally; account session revocation could not be confirmed. Try again later.",
     { status: 502, headers: { "set-cookie": clearTicket, "cache-control": "private, no-store" } },
   )
+const ASSERTION_ALG = "RS256"
+const MIN_RSA_MODULUS_BITS = 3072
 const now = () => Math.floor(Date.now() / 1000)
 const nonempty = (value: unknown): value is string => typeof value === "string" && value.length > 0
 
@@ -34,8 +36,9 @@ export async function prepareTickets(env: Record<string, unknown>, profile: Prof
       c.charCodeAt(0),
     )
     if (cookieKey.length !== 32) return null
-    const assertionKey = await importPKCS8(String(env[`${prefix}_ASSERTION_KEY`]), "EdDSA")
-    if (assertionKey.algorithm.name !== "Ed25519") return null
+    const assertionKey = await importPKCS8(String(env[`${prefix}_ASSERTION_KEY`]), ASSERTION_ALG)
+    const alg = assertionKey.algorithm as { name: string; modulusLength: number }
+    if (alg.name !== "RSASSA-PKCS1-v1_5" || alg.modulusLength < MIN_RSA_MODULUS_BITS) return null
     return { profile, assertionKey, cookieKey } as TicketContext
   } catch {
     return null
@@ -67,7 +70,7 @@ export async function callTicket(
 ) {
   const { profile } = context
   const assertion = await new SignJWT({})
-    .setProtectedHeader({ alg: "EdDSA", typ: "JWT" })
+    .setProtectedHeader({ alg: ASSERTION_ALG, typ: "JWT" })
     .setIssuer(profile.clientId)
     .setSubject(profile.clientId)
     .setAudience(profile.issuer)
