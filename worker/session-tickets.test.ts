@@ -836,6 +836,7 @@ describe("hosted words", () => {
       ["POST", "/api/words", "https://evil.example"],
     ])("denies %s %s with origin %s before any read", async (method, path, origin) => {
       const cookie = await signIn()
+      const before = network.mock.calls.length
       const other = PROFILES.production.origin
       const headers: Record<string, string> = { cookie }
       if (origin !== "missing")
@@ -846,8 +847,8 @@ describe("hosted words", () => {
       )
       expect(res.status).toBe(403)
       expect(res.headers.get("set-cookie")).toBeNull()
-      expect(wordGets()).toHaveLength(0)
-      expect(sessionCalls()).toHaveLength(0)
+      expect(kv.get).not.toHaveBeenCalled()
+      expect(network).toHaveBeenCalledTimes(before)
       expect(ai.run).not.toHaveBeenCalled()
     })
     it("denies a signed-in POST when the cookie key is missing", async () => {
@@ -930,6 +931,7 @@ describe("hosted words", () => {
       const res = await call(cookie)
       expect(res.status).toBe(502)
       expect(await res.json()).toEqual({ error: "unavailable" })
+      expect(sessionCalls()[0]![1]?.redirect).toBe("manual")
       expect(JSON.stringify(network.mock.calls)).not.toContain("evil.example")
       expect(wordPuts()).toHaveLength(0)
     })
@@ -1032,14 +1034,21 @@ describe("hosted words", () => {
       await call(cookie)
       return wordPuts()[0]![0] as string
     }
-    it("separates accounts, sessions and profiles, even for the same handle", async () => {
-      const keys = [await keyAfter(await signIn()), await keyAfter(await signIn())]
+    it("keys on account, profile and session even when the jti is identical", async () => {
+      const alice = await signIn()
+      const jti = (await unseal(alice)).jti as string
+      const aliceKey = await keyAfter(alice)
+      expect(aliceKey).toMatch(/^words:v1:2026:[0-9a-f]{16}$/)
+      store.delete(aliceKey)
+      expect(await keyAfter(await reseal(alice, { jti }))).toBe(aliceKey)
+      expect(await keyAfter(await signIn())).not.toBe(aliceKey)
       handle = "bob"
-      keys.push(await keyAfter(await signIn()))
+      const bob = await reseal(await signIn(), { jti })
+      expect(await keyAfter(bob)).not.toBe(aliceKey)
       handle = "alice"
       active = PROFILES.production
-      keys.push(await keyAfter(await signIn()))
-      expect(new Set(keys).size).toBe(4)
+      const production = await reseal(await signIn(), { jti })
+      expect(await keyAfter(production)).not.toBe(aliceKey)
     })
     it("survives bearer renewal through the successor cookie", async () => {
       const cookie = await signIn()
@@ -1054,7 +1063,7 @@ describe("hosted words", () => {
       expect(second.headers.get("set-cookie")).toContain("__Host-uw_session=")
       expect(second.headers.get("cache-control")).toBe("private, no-store")
     })
-    it("preserves the successor cookie on success and failure", async () => {
+    it("preserves the successor cookie when the upstream fails", async () => {
       const cookie = await signIn()
       replacement = "ents_successor"
       upstreamBody = () => new Response(null, { status: 500 })
