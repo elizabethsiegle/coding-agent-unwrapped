@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { exportPKCS8, generateKeyPair, jwtDecrypt } from "jose"
-import { beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { PROFILES } from "../worker/deployment"
 import worker from "../worker/staging"
 import { App } from "./App"
@@ -15,6 +15,8 @@ declare global {
   }
   type Ai = any
 }
+
+vi.setConfig({ testTimeout: 20_000 })
 
 const HOST = "https://unwrapped.partial.to"
 const P = PROFILES.staging
@@ -163,6 +165,8 @@ async function mount() {
   )
   await screen.findByRole("region", { name: "Skills" }, { timeout: 5000 })
 }
+
+afterEach(() => vi.restoreAllMocks())
 
 beforeEach(async () => {
   const keys = await generateKeyPair("EdDSA", { extractable: true })

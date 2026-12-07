@@ -851,6 +851,18 @@ describe("hosted words", () => {
       expect(network).toHaveBeenCalledTimes(before)
       expect(ai.run).not.toHaveBeenCalled()
     })
+    it("admits a bare-query POST with exact Origin", async () => {
+      const cookie = await signIn()
+      // An empty search carries no selector, so it passes the same gate as logout.
+      const res = await worker.fetch(
+        new Request(active.origin + "/api/words?", {
+          method: "POST",
+          headers: { cookie, origin: active.origin },
+        }),
+        env({ AI: ai }),
+      )
+      expect(res.status).toBe(200)
+    })
     it("denies a signed-in POST when the cookie key is missing", async () => {
       const cookie = await signIn()
       const before = network.mock.calls.length

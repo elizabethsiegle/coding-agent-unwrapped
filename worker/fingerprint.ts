@@ -1,6 +1,5 @@
 /**
- * A fingerprint of a secret or identity, so a cache key cannot carry the value itself and a
- * swapped credential never reads back the previous owner's entry.
+ * A fingerprint of a secret or identity, so a cache key cannot carry the raw value.
  */
 export async function fingerprint(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
