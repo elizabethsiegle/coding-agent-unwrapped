@@ -9,8 +9,26 @@ Only selected-profile browser PKCE login/callback, `GET /api/me`, same-origin PO
 two private aggregate reads, `GET /api/recap` (2026 year or calendar months) and
 `GET /api/activity` (hourly), can be enabled. Those reads serve the signed-in account only:
 the request-local session calls its own home-region API, only projected minimal aggregates
-return, responses are private/no-store, and anything unexpected fails closed. Words, sessions,
-trails, pasted credentials and owner fallback remain denied.
+return, responses are private/no-store, and anything unexpected fails closed. Sessions, trails,
+pasted credentials and owner fallback remain denied.
+
+`POST /api/words` is also admitted: exact profile Origin, no query string, signed-in Core-ticket
+session only (401 otherwise; GET, queries and other origins get 403). It reads only that
+account's `/api/v1/me/sessions` (calendar 2026, limit 1000) from the session's pinned home API,
+with manual redirects and a 4s timeout. Raw prompts never reach the browser, KV, Workers AI or
+logs. Workers AI sees at most 45 word and 25 phrase candidates as `{term, count, sessions}`;
+if the model fails or `AI` is unbound, the response falls back to the measured counts. Derived
+results are cached in the profile KV for 24h under `words:v1:<year>:<hash of
+profile:account:ticket-jti>`, never a bearer, ticket or handle. The key survives bearer renewal
+and cookie successors and is isolated per account, profile and session. An entry can outlive the
+<=2h session but is unreachable without that session's jti, so the TTL is housekeeping.
+Non-empty count-only fallbacks are not cached.
+
+Operator checklist (not performed by this change): staging needs its `AI` binding, declared in
+`wrangler.jsonc` under `env.staging`. Production has no AI binding and stays disabled; Workers
+AI activation and `PRODUCTION_ENABLED` need separate approval. This change deploys nothing and
+provisions no keys, registration or infrastructure. Staging smoke test: sign in, see the ten
+cards, and confirm Words makes no request until **Analyze my words** is pressed.
 KV holds only short-lived browser-bound PKCE state. Account credentials stay request-local;
 a host-only HttpOnly/Secure/SameSite=Lax JWE seals the Core ticket with an immutable <=2h cap.
 Logout confirms Core revocation or reports local-only sign-out; issued bearers remain broad.
@@ -194,7 +212,7 @@ of day they work.
 
 Rhythm shows monthly checkpoints from the recap calendar and hourly contributions from the activity feed. Each view labels its date range and unit. Selecting a bar reveals the exact count.
 
-On Words, signed-in visitors can select **Analyze my words**. The Worker reads up to 1,000 available personal session prompt excerpts in the recap year and counts repeated words and phrases. Workers AI receives those terms and their frequencies, selects expressions and describes a writing habit. Each frequency comes from the original count. The card includes its sample size and dates. The featured account also has a recorded analysis from local user messages and Entire excerpts.
+On Words, signed-in visitors can select **Analyze my words**. The Worker reads up to 1,000 available personal session prompt excerpts in the recap year and counts repeated words and phrases. Workers AI receives those terms and their frequencies, selects expressions and describes a writing habit. Each frequency comes from the original count. The card includes its sample size and dates.
 
 ## Sharing
 
