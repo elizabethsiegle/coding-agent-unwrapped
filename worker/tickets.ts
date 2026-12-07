@@ -11,9 +11,11 @@ export interface TicketState {
   exp: number
   jti: string
 }
+export type AssertionAlg = "EdDSA" | "RS256"
 export interface TicketContext {
   profile: Profile
   assertionKey: CryptoKey
+  assertionAlg: AssertionAlg
   cookieKey: Uint8Array
   cookie?: string
   deadline?: number
@@ -24,8 +26,13 @@ export const unconfirmedLogout = () =>
     "Signed out locally; account session revocation could not be confirmed. Try again later.",
     { status: 502, headers: { "set-cookie": clearTicket, "cache-control": "private, no-store" } },
   )
-const ASSERTION_ALG = "RS256"
 const MIN_RSA_MODULUS_BITS = 3072
+const ASSERTION_MODES: Record<AssertionAlg, (key: CryptoKey) => boolean> = {
+  EdDSA: (key) => key.algorithm.name === "Ed25519",
+  RS256: (key) =>
+    key.algorithm.name === "RSASSA-PKCS1-v1_5" &&
+    (key.algorithm as unknown as { modulusLength: number }).modulusLength >= MIN_RSA_MODULUS_BITS,
+}
 const now = () => Math.floor(Date.now() / 1000)
 const nonempty = (value: unknown): value is string => typeof value === "string" && value.length > 0
 
@@ -36,10 +43,12 @@ export async function prepareTickets(env: Record<string, unknown>, profile: Prof
       c.charCodeAt(0),
     )
     if (cookieKey.length !== 32) return null
-    const assertionKey = await importPKCS8(String(env[`${prefix}_ASSERTION_KEY`]), ASSERTION_ALG)
-    const alg = assertionKey.algorithm as { name: string; modulusLength: number }
-    if (alg.name !== "RSASSA-PKCS1-v1_5" || alg.modulusLength < MIN_RSA_MODULUS_BITS) return null
-    return { profile, assertionKey, cookieKey } as TicketContext
+    const selected = env[`${prefix}_ASSERTION_ALG`]
+    if (typeof selected !== "string" || !Object.hasOwn(ASSERTION_MODES, selected)) return null
+    const assertionAlg = selected as AssertionAlg
+    const assertionKey = await importPKCS8(String(env[`${prefix}_ASSERTION_KEY`]), assertionAlg)
+    if (!ASSERTION_MODES[assertionAlg](assertionKey)) return null
+    return { profile, assertionKey, assertionAlg, cookieKey } as TicketContext
   } catch {
     return null
   }
@@ -70,7 +79,7 @@ export async function callTicket(
 ) {
   const { profile } = context
   const assertion = await new SignJWT({})
-    .setProtectedHeader({ alg: ASSERTION_ALG, typ: "JWT" })
+    .setProtectedHeader({ alg: context.assertionAlg, typ: "JWT" })
     .setIssuer(profile.clientId)
     .setSubject(profile.clientId)
     .setAudience(profile.issuer)

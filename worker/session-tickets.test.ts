@@ -1,13 +1,14 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs"
 import ts from "typescript"
-import { EncryptJWT, exportPKCS8, generateKeyPair, jwtDecrypt, jwtVerify } from "jose"
+import { EncryptJWT, exportPKCS8, exportSPKI, generateKeyPair, jwtDecrypt, jwtVerify } from "jose"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { completeLogin, HOSTED_POLICY, startLogin } from "./auth"
 import { readData, SessionExpired } from "./data"
 import { PROFILES, type Profile } from "./deployment"
 import worker from "./staging"
-import { assertionKeys, rsaKey } from "./testKeys"
+import { assertionKeysFor, ed25519Key, rsaKey } from "./testKeys"
+import type { AssertionAlg } from "./tickets"
 
 const HOST = "https://unwrapped.partial.to"
 const ISSUER = "https://us.auth.partial.to"
@@ -22,6 +23,7 @@ let home: string, lifetime: number, tokenLifetime: number, handle: string
 let redirect: string, used: boolean
 let profile: unknown, profileStatus: number
 let assertionKey: string, publicKey: CryptoKey, cookieKey: Uint8Array
+let mode: AssertionAlg
 let replacement: string | undefined, ticketFailure: string | undefined
 let tokenClaims: Record<string, unknown>, delayed: boolean
 let bootstrapFailure: string | undefined
@@ -68,6 +70,7 @@ function env(overrides: Record<string, unknown> = {}) {
     ENTIRE_ISSUER: active.issuer,
     ENTIRE_CLIENT_ID: active.clientId,
     [`${active.name.toUpperCase()}_ASSERTION_KEY`]: assertionKey,
+    [`${active.name.toUpperCase()}_ASSERTION_ALG`]: mode,
     [`${active.name.toUpperCase()}_COOKIE_KEY`]: btoa(String.fromCharCode(...cookieKey)),
     ENTIRE_TOKEN: "owner-secret",
     ENTIRE_API_BASE_URL: "https://evil.example",
@@ -92,7 +95,8 @@ async function login(issuer = `&iss=${active.issuer}`) {
   }
 }
 beforeEach(async () => {
-  ;({ pem: assertionKey, publicKey } = await assertionKeys())
+  mode = "RS256"
+  ;({ pem: assertionKey, publicKey } = await assertionKeysFor(mode))
   cookieKey = crypto.getRandomValues(new Uint8Array(32))
   active = PROFILES.staging
   replacement = ticketFailure = bootstrapFailure = undefined
@@ -156,10 +160,10 @@ beforeEach(async () => {
           issuer: active.clientId,
           subject: active.clientId,
           audience: active.issuer,
-          algorithms: ["RS256"],
+          algorithms: [mode],
         },
       )
-      expect(protectedHeader.alg).toBe("RS256")
+      expect(protectedHeader.alg).toBe(mode)
       expect(payload.exp! - payload.iat!).toBe(60)
       expect(payload.jti).toMatch(/^[0-9a-f-]{36}$/)
       if (ticketFailure)
@@ -246,28 +250,131 @@ it.each(["ASSERTION_KEY", "COOKIE_KEY"])(
     expect(network).toHaveBeenCalledTimes(before)
   },
 )
-it("signs assertions that verify only under the configured RSA key", async () => {
-  await login()
-  const { publicKey: other } = await rsaKey()
-  const body = network.mock.calls.find(([url]) => String(url).endsWith("/swap"))![1]!.body
-  const assertion = new URLSearchParams(String(body)).get("client_assertion")!
-  await expect(jwtVerify(assertion, other, { algorithms: ["RS256"] })).rejects.toThrow()
-})
-it.each([
-  ["RSA-2048", "RS256", { modulusLength: 2048 }],
-  ["Ed25519", "EdDSA", {}],
-  ["EC P-256", "ES256", {}],
-] as const)("%s assertion keys deny like a malformed key", async (_kind, alg, options) => {
-  const { cookie } = await login()
-  const { privateKey } = await generateKeyPair(alg, { extractable: true, ...options })
-  const pem = await exportPKCS8(privateKey)
-  const bindings = env({ STAGING_ASSERTION_KEY: pem })
+const MODES = ["RS256", "EdDSA"] as const
+const pemBody = (pem: string) => pem.replace(/-----[^-]+-----|\s/g, "")
+const swapKeys = async (alg: AssertionAlg) => {
+  mode = alg
+  ;({ pem: assertionKey, publicKey } = await assertionKeysFor(alg))
+}
+const assertionsSent = () =>
+  network.mock.calls
+    .filter(([url]) => String(url).includes("/api/auth/session/"))
+    .map(([, init]) => new URLSearchParams(String(init?.body)).get("client_assertion")!)
+const expectDenied = async (cookie: string, bindings: ReturnType<typeof env>) => {
+  const before = network.mock.calls.length
   expect((await worker.fetch(request("/auth/login"), bindings)).status).toBe(403)
   expect(await (await worker.fetch(request(ME, cookie), bindings)).json()).toEqual({
     handle: null,
     mode: null,
     signInAvailable: false,
   })
+  const logout = await worker.fetch(request("/auth/logout", cookie, HOST, "POST"), bindings)
+  expect(logout.status).toBe(502)
+  expect(logout.headers.get("set-cookie")).toContain("Max-Age=0")
+  expect(network).toHaveBeenCalledTimes(before)
+}
+describe.each(MODES)("%s assertions", (alg) => {
+  beforeEach(() => swapKeys(alg))
+  it(`signs verifiable assertions in ${alg} and completes login, resolve and logout`, async () => {
+    const { cookie } = await login()
+    expect(cookie).not.toBe("")
+    expect((await worker.fetch(request(ME, cookie), env())).status).toBe(200)
+    expect((await worker.fetch(request("/auth/logout", cookie, HOST, "POST"), env())).status).toBe(
+      302,
+    )
+    const routes = network.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("/api/auth/session/"))
+      .map((url) => url.split("/").at(-1))
+    expect(routes).toEqual(["swap", "token", "revoke"])
+    const assertions = assertionsSent()
+    expect(assertions).toHaveLength(3)
+    for (const assertion of assertions) {
+      const { payload, protectedHeader } = await jwtVerify(assertion, publicKey, {
+        algorithms: [alg],
+      })
+      expect(protectedHeader.alg).toBe(alg)
+      expect(payload.exp! - payload.iat!).toBe(60)
+    }
+  })
+  it(`assertions verify only under the configured ${alg} key`, async () => {
+    await login()
+    const other = alg === "EdDSA" ? await ed25519Key() : await rsaKey()
+    const [assertion] = assertionsSent()
+    await expect(jwtVerify(assertion!, other.publicKey, { algorithms: [alg] })).rejects.toThrow()
+  })
+  it(`denies ${alg} with the other kind's key`, async () => {
+    const { cookie } = await login()
+    const wrong = alg === "RS256" ? await ed25519Key() : await rsaKey()
+    await expectDenied(cookie, env({ STAGING_ASSERTION_KEY: wrong.pem }))
+  })
+})
+it("denies missing or unsupported ASSERTION_ALG", async () => {
+  const { cookie } = await login()
+  for (const value of [
+    undefined,
+    "",
+    "eddsa",
+    "rs256",
+    "RS384",
+    "ES256",
+    "none",
+    "EdDSA,RS256",
+    "__proto__",
+    "constructor",
+    "toString",
+  ])
+    await expectDenied(cookie, env({ STAGING_ASSERTION_ALG: value }))
+})
+it.each(MODES)("denies RSA-2048, EC P-256 and public-only keys in %s mode", async (alg) => {
+  await swapKeys(alg)
+  const { cookie } = await login()
+  const keys = [
+    (await generateKeyPair("RS256", { extractable: true, modulusLength: 2048 })).privateKey,
+    (await generateKeyPair("ES256", { extractable: true })).privateKey,
+  ]
+  const pems = await Promise.all(keys.map((key) => exportPKCS8(key)))
+  pems.push(await exportSPKI(publicKey))
+  for (const pem of pems) await expectDenied(cookie, env({ STAGING_ASSERTION_KEY: pem }))
+})
+it.each(MODES)("ignores another environment's ASSERTION_ALG in %s mode", async (alg) => {
+  await swapKeys(alg)
+  const { cookie } = await login()
+  await expectDenied(
+    cookie,
+    env({ STAGING_ASSERTION_ALG: undefined, PRODUCTION_ASSERTION_ALG: alg }),
+  )
+})
+it.each([
+  ["EdDSA", "RS256"],
+  ["RS256", "EdDSA"],
+] as const)(
+  "keeps a sealed session valid across an explicit %s to %s rotation",
+  async (from, to) => {
+    await swapKeys(from)
+    const { cookie } = await login()
+    const before = await (await worker.fetch(request(ME, cookie), env())).json()
+    await swapKeys(to)
+    const after = await (await worker.fetch(request(ME, cookie), env())).json()
+    expect(before).toMatchObject({ handle: "alice" })
+    expect(after).toEqual(before)
+    expect(assertionsSent()).toHaveLength(3)
+  },
+)
+it("never logs key material", async () => {
+  const logs = spyConsole()
+  const pems: string[] = []
+  for (const alg of MODES) {
+    await swapKeys(alg)
+    pems.push(pemBody(assertionKey))
+    used = false
+    expect((await login()).cookie).not.toBe("")
+  }
+  const logged = JSON.stringify(logs.map((spy) => spy.mock.calls))
+  const secrets = [...pems, "ents_predecessor", ...assertionsSent()]
+  expect(secrets).toHaveLength(2 + 1 + 2)
+  for (const secret of secrets) expect(logged).not.toContain(secret)
+  logs.forEach((spy) => spy.mockRestore())
 })
 it.each(["tampered", "encoding", "missing", "expired", "invalid_handle", "principal_mismatch"])(
   "logout never confirms %s without Core success",

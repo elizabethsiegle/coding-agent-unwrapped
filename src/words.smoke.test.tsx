@@ -61,6 +61,7 @@ const env = () => ({
   ENTIRE_ISSUER: P.issuer,
   ENTIRE_CLIENT_ID: P.clientId,
   STAGING_ASSERTION_KEY: assertionKey,
+  STAGING_ASSERTION_ALG: "RS256",
   STAGING_COOKIE_KEY: btoa(String.fromCharCode(...cookieKey)),
   ENTIRE_TOKEN: "owner-secret",
   ENTIRE_API_BASE_URL: "https://evil.example",

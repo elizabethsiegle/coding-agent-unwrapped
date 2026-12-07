@@ -32,10 +32,32 @@ cards, and confirm Words makes no request until **Analyze my words** is pressed.
 KV holds only short-lived browser-bound PKCE state. Account credentials stay request-local;
 a host-only HttpOnly/Secure/SameSite=Lax JWE seals the Core ticket with an immutable <=2h cap.
 Logout confirms Core revocation or reports local-only sign-out; issued bearers remain broad.
-Operators must supply selected `STAGING_ASSERTION_KEY`/`STAGING_COOKIE_KEY` or
-`PRODUCTION_ASSERTION_KEY`/`PRODUCTION_COOKIE_KEY` (RSA PKCS8 PEM, modulus >= 3072 bits, signed RS256 / base64 32-byte key). Core must hold the
-matching RSA public key; do not enable until deployed Core (ENT-4497) accepts it for sessions.
-Missing keys disable sign-in/reads. Provisioning and enablement are future work.
+Operators must supply, per environment, `STAGING_ASSERTION_KEY`/`STAGING_ASSERTION_ALG`/
+`STAGING_COOKIE_KEY` or `PRODUCTION_ASSERTION_KEY`/`PRODUCTION_ASSERTION_ALG`/`PRODUCTION_COOKIE_KEY`
+(base64 32-byte cookie key). The assertion key is either an Ed25519 PKCS8 PEM with
+`*_ASSERTION_ALG=EdDSA`, or an RSA PKCS8 PEM of at least 3072 bits with `*_ASSERTION_ALG=RS256`.
+The value is exact and case-sensitive, and another environment's value never applies. A missing
+or other value, a key of the other kind, RSA-2048, EC or a public-only key disables sign-in/reads.
+Core must hold the matching public key for this client. Deployed Core (latest main 6a0ac49)
+registers assertion keys only as Ed25519, so RS256 is forward preparation until ENT-4497 is
+deployed. Production selection is operator-owned; `wrangler.jsonc` sets neither key nor algorithm.
+Provisioning and enablement are future work.
+
+### Operator rotation
+
+Use `EdDSA` or `RS256` exactly, in `STAGING_ASSERTION_ALG` or `PRODUCTION_ASSERTION_ALG`.
+
+1. Confirm Core accepts the target algorithm for this client.
+2. Register the new public key for the same client id alongside the old one.
+3. Set `*_ASSERTION_KEY` and `*_ASSERTION_ALG` together. Keep `*_COOKIE_KEY` unchanged.
+4. Verify `/api/me` for an existing session, then a new sign-in.
+5. Only then remove the old public key.
+
+Rollback: restore the old key and algorithm together; the old public key is still registered.
+
+Assumptions not verified against live Core: the same client keeps working, overlapping public
+keys may be registered, session expiry is immutable, and swapped ticket handles are not bound to
+the assertion key. Never put key material, tickets or assertions in logs.
 Production remains disabled, unbound and unrouted; this change provisions nothing.
 
 The sections below describe that **legacy router and deck capabilities**, not available
