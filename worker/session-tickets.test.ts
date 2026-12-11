@@ -27,6 +27,7 @@ let mode: AssertionAlg
 let replacement: string | undefined, ticketFailure: string | undefined
 let tokenClaims: Record<string, unknown>, delayed: boolean
 let bootstrapFailure: string | undefined
+let swapClaims: Record<string, unknown> | undefined
 const accessToken = () =>
   `header.${btoa(
     JSON.stringify({
@@ -99,7 +100,7 @@ beforeEach(async () => {
   ;({ pem: assertionKey, publicKey } = await assertionKeysFor(mode))
   cookieKey = crypto.getRandomValues(new Uint8Array(32))
   active = PROFILES.staging
-  replacement = ticketFailure = bootstrapFailure = undefined
+  replacement = ticketFailure = bootstrapFailure = swapClaims = undefined
   tokenClaims = {}
   delayed = false
   endpointIssuer = undefined
@@ -173,6 +174,7 @@ beforeEach(async () => {
         vi.spyOn(Date, "now").mockReturnValue(Date.now() + 7200000)
       if (url.endsWith("/swap")) expect(form.get("refresh_token")).toBe("never-store")
       if (url.endsWith("/swap") && bootstrapFailure === "swap") tokenClaims.sub = "stranger"
+      if (url.endsWith("/swap") && swapClaims) Object.assign(tokenClaims, swapClaims)
       return json({
         access_token: accessToken(),
         token_type: "Bearer",
@@ -646,6 +648,18 @@ it.each(badAudiences)("refuses malformed aud (%s) on login", async (_name, aud) 
   tokenClaims = { aud: aud() }
   expect((await login()).cookie).toBe("")
   expect([...store.keys()].some((key) => key.startsWith("hosted-session:"))).toBe(false)
+})
+it.each([
+  ["other issuer array", () => ["https://evil.example"]],
+  ["issuer then other", () => [active.issuer, "https://evil.example"]],
+])("refuses malformed aud (%s) only on the swap response", async (_name, aud) => {
+  swapClaims = { aud: aud() }
+  expect((await login()).cookie).toBe("")
+  expect([...store.keys()].some((key) => key.startsWith("hosted-session:"))).toBe(false)
+})
+it("accepts a singleton issuer audience array only on the swap response", async () => {
+  swapClaims = { aud: [active.issuer] }
+  expect((await login()).cookie).not.toBe("")
 })
 it.each(badAudiences)("refuses malformed resolved aud (%s)", async (_name, aud) => {
   const { cookie } = await login()
