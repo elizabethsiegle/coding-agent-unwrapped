@@ -54,12 +54,15 @@ export async function prepareTickets(env: Record<string, unknown>, profile: Prof
   }
 }
 
+const audienceMatches = (aud: unknown, issuer: string) =>
+  aud === issuer || (Array.isArray(aud) && aud.length === 1 && aud[0] === issuer)
+
 export function identity(token: string, context: TicketContext, subject?: string) {
   const claims = decodeJwt(token)
   const { profile } = context
   if (
     claims.iss !== profile.issuer ||
-    claims.aud !== profile.issuer ||
+    !audienceMatches(claims.aud, profile.issuer) ||
     claims.client_id !== profile.clientId ||
     !nonempty(claims.sub) ||
     (subject !== undefined && claims.sub !== subject) ||

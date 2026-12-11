@@ -619,6 +619,41 @@ it.each([
   used = false
   expect((await login()).cookie).toBe("")
 })
+it("accepts a singleton issuer audience array on login and on resolved tokens", async () => {
+  tokenClaims = { aud: [active.issuer] }
+  const { cookie } = await login()
+  expect(cookie).not.toBe("")
+  const res = await worker.fetch(request(ME, cookie), env())
+  expect(res.status).toBe(200)
+  expect(await res.json()).toMatchObject({ handle: "alice" })
+})
+const badAudiences: [string, () => unknown][] = [
+  ["empty array", () => []],
+  ["other issuer array", () => ["https://evil.example"]],
+  ["issuer then other", () => [active.issuer, "https://evil.example"]],
+  ["other then issuer", () => ["https://evil.example", active.issuer]],
+  ["duplicated issuer", () => [active.issuer, active.issuer]],
+  ["issuer and number", () => [active.issuer, 1]],
+  ["number array", () => [123]],
+  ["nested array", () => [[active.issuer]]],
+  ["null element", () => [null]],
+  ["object", () => ({})],
+  ["null", () => null],
+  ["number", () => 123],
+  ["empty string", () => ""],
+]
+it.each(badAudiences)("refuses malformed aud (%s) on login", async (_name, aud) => {
+  tokenClaims = { aud: aud() }
+  expect((await login()).cookie).toBe("")
+  expect([...store.keys()].some((key) => key.startsWith("hosted-session:"))).toBe(false)
+})
+it.each(badAudiences)("refuses malformed resolved aud (%s)", async (_name, aud) => {
+  const { cookie } = await login()
+  tokenClaims = { aud: aud() }
+  const res = await worker.fetch(request(ME, cookie), env())
+  expect(res.status).toBe(502)
+  expect(res.headers.get("set-cookie")).toBeNull()
+})
 it.each(["refresh", "userinfo", "swap", "invalid_client"])(
   "refuses bootstrap %s without persistent credentials",
   async (failure) => {
