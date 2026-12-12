@@ -43,7 +43,7 @@ export interface Session {
   expiresAt: number
   /** The account's home-region API origin, from the verified token claims. */
   apiBase?: string
-  /** Profile, account and ticket id. Stable across bearer renewal; scopes derived caches. */
+  /** Profile and account. Stable across bearer renewal and later sign-ins; scopes derived caches. */
   wordsIdentity?: string
 }
 
@@ -166,7 +166,7 @@ export async function loadSession(env: AuthEnv, request: Request): Promise<Sessi
           displayName: state.displayName,
           expiresAt: Math.min(state.exp, claims.exp) * 1000,
           apiBase: claims.apiBase,
-          wordsIdentity: `${context.profile.name}:${claims.sub}:${state.jti}`,
+          wordsIdentity: `${context.profile.name}:${claims.sub}`,
         }
       }
     }

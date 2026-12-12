@@ -1352,17 +1352,22 @@ describe("hosted words", () => {
     it.each([
       ["throws", () => ai.run.mockRejectedValue(new Error("down")), true],
       ["is absent", () => undefined, false],
-    ])("falls back without caching when the AI %s", async (_name, arrange, bound) => {
+    ])("falls back and caches for 300s when the AI %s", async (_name, arrange, bound) => {
       arrange()
       const cookie = await signIn()
-      const res = await call(cookie, env(bound ? { AI: ai } : {}))
+      const bindings = env(bound ? { AI: ai } : {})
+      const res = await call(cookie, bindings)
       expect(res.status).toBe(200)
-      expect(await res.json()).toMatchObject({
+      const first = await res.json()
+      expect(first).toMatchObject({
         model: null,
         observation: null,
         words: expect.arrayContaining([{ term: "refactor", count: 2, sessions: 2 }]),
       })
-      expect(wordPuts()).toHaveLength(0)
+      expect(wordPuts()).toHaveLength(1)
+      expect(wordPuts()[0]![2]).toEqual({ expirationTtl: 300 })
+      expect(await (await call(cookie, bindings)).json()).toEqual(first)
+      expect(sessionCalls()).toHaveLength(1)
     })
     it("caches an empty result", async () => {
       const cookie = await signIn()
@@ -1387,21 +1392,35 @@ describe("hosted words", () => {
       await call(cookie)
       return wordPuts()[0]![0] as string
     }
-    it("keys on account, profile and session even when the jti is identical", async () => {
-      const alice = await signIn()
-      const jti = (await unseal(alice)).jti as string
-      const aliceKey = await keyAfter(alice)
-      expect(aliceKey).toMatch(/^words:v1:2026:[0-9a-f]{16}$/)
+    it("serves a second sign-in of the same account from one read and one inference", async () => {
+      const first = await signIn()
+      const firstBody = await (await call(first)).json()
+      const key = wordPuts()[0]![0]
+      const second = await signIn()
+      expect(second).not.toBe(first)
+      const res = await call(second)
+      expect(await res.json()).toEqual(firstBody)
+      expect(wordGets().map(([k]) => k)).toEqual([key])
+      expect(sessionCalls()).toHaveLength(1)
+      expect(ai.run).toHaveBeenCalledTimes(1)
+      expect(key).toMatch(/^words:v1:2026:[0-9a-f]{16}$/)
+    })
+    it("misses for a different account or profile", async () => {
+      const aliceKey = await keyAfter(await signIn())
       store.delete(aliceKey)
-      expect(await keyAfter(await reseal(alice, { jti }))).toBe(aliceKey)
-      expect(await keyAfter(await signIn())).not.toBe(aliceKey)
       handle = "bob"
-      const bob = await reseal(await signIn(), { jti })
-      expect(await keyAfter(bob)).not.toBe(aliceKey)
+      const bobKey = await keyAfter(await signIn())
+      expect(bobKey).not.toBe(aliceKey)
       handle = "alice"
       active = PROFILES.production
-      const production = await reseal(await signIn(), { jti })
-      expect(await keyAfter(production)).not.toBe(aliceKey)
+      expect(await keyAfter(await signIn())).not.toBe(aliceKey)
+    })
+    it("misses for another account after the first is cached", async () => {
+      await call(await signIn())
+      handle = "bob"
+      expect(await (await call(await signIn())).json()).toBeTruthy()
+      expect(sessionCalls()).toHaveLength(2)
+      expect(ai.run).toHaveBeenCalledTimes(2)
     })
     it("survives bearer renewal through the successor cookie", async () => {
       const cookie = await signIn()

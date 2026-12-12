@@ -33,8 +33,10 @@ export async function readWords(
     const rows = (body as { sessions?: unknown } | null)?.sessions
     const result = await analyzeWords(sessionExcerpts(rows, UNWRAPPED_YEAR), workersAiInfer(ai))
     expire()
-    if (key && (result.model || !result.words.length))
-      await sessions.put(key, JSON.stringify(result), { expirationTtl: 86400 })
+    if (key) {
+      const fallback = !result.model && result.words.length > 0
+      await sessions.put(key, JSON.stringify(result), { expirationTtl: fallback ? 300 : 86400 })
+    }
     return result
   })
 }

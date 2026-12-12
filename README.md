@@ -19,10 +19,13 @@ with manual redirects and a 4s timeout. Raw prompts never reach the browser, KV,
 logs. Workers AI sees at most 45 word and 25 phrase candidates as `{term, count, sessions}`;
 if the model fails or `AI` is unbound, the response falls back to the measured counts. Derived
 results are cached in the profile KV for 24h under `words:v1:<year>:<hash of
-profile:account:ticket-jti>`, never a bearer, ticket or handle. The key survives bearer renewal
-and cookie successors and is isolated per account, profile and session. An entry can outlive the
-<=2h session but is unreachable without that session's jti, so the TTL is housekeeping.
-Non-empty count-only fallbacks are not cached.
+profile:account>`, never a bearer, ticket or handle. The key survives bearer renewal, cookie
+successors and later sign-ins, and is isolated per account and profile. Every reader first passes
+a live Core ticket for that account, so a later sign-in by the same account within the TTL reuses
+the entry (previously only the creating sign-in could). Non-empty count-only fallbacks (no model)
+are cached for 300s, so an unbound `AI` or a model outage cannot force unbounded upstream reads;
+a later model success overwrites them. KV is eventually consistent, so concurrent first requests
+can each compute once.
 
 Operator checklist (not performed by this change): staging needs its `AI` binding, declared in
 `wrangler.jsonc` under `env.staging`. Production has no AI binding and stays disabled; Workers
