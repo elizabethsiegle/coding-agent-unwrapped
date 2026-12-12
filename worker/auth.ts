@@ -123,7 +123,12 @@ async function discover(hosted: Profile): Promise<Discovery> {
     discoveries.set(hosted.issuer, { value, expires: Date.now() + DISCOVERY_TTL_MS })
     return value
   } catch (error) {
-    discoveries.set(hosted.issuer, { value: null, expires: Date.now() + DISCOVERY_FAILURE_TTL_MS })
+    const current = discoveries.get(hosted.issuer)
+    if (!current?.value || Date.now() >= current.expires)
+      discoveries.set(hosted.issuer, {
+        value: null,
+        expires: Date.now() + DISCOVERY_FAILURE_TTL_MS,
+      })
     throw error
   }
 }

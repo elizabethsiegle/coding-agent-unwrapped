@@ -787,6 +787,18 @@ describe("stateless sign-in start", () => {
     await Promise.all([begin(), begin()])
     expect(discoveries()).toBe(2)
   })
+  it("keeps a cached success when a racing discovery fetch fails later", async () => {
+    network
+      .mockImplementationOnce(network.getMockImplementation()!)
+      .mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return new Response(null, { status: 503 })
+      })
+    const raced = await Promise.all([begin(), begin()])
+    expect(raced.map(({ status }) => status)).toEqual([302, 502])
+    expect((await begin()).status).toBe(302)
+    expect(discoveries()).toBe(2)
+  })
   it("refetches discovery once after ten minutes", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     await begin()
@@ -886,6 +898,27 @@ describe("callback flow cookie", () => {
     expect(res.headers.get("location")).toBe(HOST + location)
     expect(res.headers.getSetCookie()).toEqual([CLEAR_FLOW])
     expect(exchanges()).toBe(0)
+  })
+  it.each([
+    ["an extra error_description", "error=access_denied&error_description=x&state=s", {}],
+    ["a mismatched iss", "code=x&state=s&iss=https://evil.example", {}],
+    ["a duplicated key", "code=x&state=s&state=s", {}],
+    ["unavailable tickets", "code=x&state=s", { STAGING_COOKIE_KEY: undefined }],
+  ])(
+    "clears the flow on a callback denied before dispatch for %s",
+    async (_name, query, overrides) => {
+      const { flow } = await begin()
+      const res = await worker.fetch(request(`/auth/callback?${query}`, flow), env(overrides))
+      expect(res.status).toBe(403)
+      expect(res.headers.getSetCookie()).toEqual([CLEAR_FLOW])
+      expect(exchanges()).toBe(0)
+    },
+  )
+  it("leaves the flow cookie alone on other denied routes", async () => {
+    const { flow } = await begin()
+    const res = await worker.fetch(request("/auth/login?next=/", flow), env())
+    expect(res.status).toBe(403)
+    expect(res.headers.getSetCookie()).toEqual([])
   })
   it("clears the flow when the exchange fails or sign-in throws", async () => {
     used = true
