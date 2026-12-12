@@ -3,12 +3,9 @@ import { readFileSync } from "node:fs"
 import ts from "typescript"
 import { EncryptJWT, exportPKCS8, exportSPKI, generateKeyPair, jwtDecrypt, jwtVerify } from "jose"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { completeLogin, HOSTED_POLICY, startLogin } from "./auth"
-import { readData, SessionExpired } from "./data"
 import { PROFILES, type Profile } from "./deployment"
-import worker from "./staging"
 import { assertionKeysFor, ed25519Key, rsaKey } from "./testKeys"
-import { type AssertionAlg, prepareTickets, TICKETS } from "./tickets"
+import type { AssertionAlg } from "./tickets"
 
 const HOST = "https://unwrapped.partial.to"
 const ISSUER = "https://us.auth.partial.to"
@@ -24,6 +21,11 @@ let redirect: string, used: boolean
 let profile: unknown, profileStatus: number
 let assertionKey: string, publicKey: CryptoKey, cookieKey: Uint8Array
 let mode: AssertionAlg
+// Fresh modules per test: auth.ts holds an isolate-wide discovery cache.
+let worker: (typeof import("./staging"))["default"]
+let auth: typeof import("./auth")
+let data: typeof import("./data")
+let tickets: typeof import("./tickets")
 let replacement: string | undefined, ticketFailure: string | undefined
 let tokenClaims: Record<string, unknown>, delayed: boolean
 let bootstrapFailure: string | undefined
@@ -84,17 +86,20 @@ async function login(issuer = `&iss=${active.issuer}`) {
   const state = new URL(start.headers.get("location")!).searchParams.get("state")!
   const binding = start.headers.get("set-cookie")?.split(";")[0] ?? ""
   const path = `/auth/callback?code=provider-code&state=${state}${issuer}`
-  const flows = new Map(store)
   const finish = await worker.fetch(request(path, binding), env())
-  return {
-    flows,
-    finish,
-    path,
-    binding,
-    cookie: finish.headers.get("set-cookie")?.split(";")[0] ?? "",
-  }
+  const session = finish.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith("__Host-uw_session="))
+  return { finish, path, binding, cookie: session?.split(";")[0] ?? "" }
 }
 beforeEach(async () => {
+  vi.resetModules()
+  ;[{ default: worker }, auth, data, tickets] = await Promise.all([
+    import("./staging"),
+    import("./auth"),
+    import("./data"),
+    import("./tickets"),
+  ])
   mode = "RS256"
   ;({ pem: assertionKey, publicKey } = await assertionKeysFor(mode))
   cookieKey = crypto.getRandomValues(new Uint8Array(32))
@@ -739,31 +744,157 @@ it("rejects methods, missing/wrong logout Origin and malicious owner config", as
   await expectSignedOut(await worker.fetch(request(ME, "uw_session=legacy"), env()))
   expect(network).not.toHaveBeenCalled()
 })
-it("binds PKCE to a short host-only browser cookie and rejects missing, wrong and expired bindings", async () => {
+it("binds PKCE to a short host-only browser cookie", async () => {
   const start = await worker.fetch(request("/auth/login"), env())
   const location = new URL(start.headers.get("location")!)
   expect(location.searchParams.get("scope")).toBe("openid profile offline_access")
   expect(location.searchParams.get("code_challenge_method")).toBe("S256")
   expect(location.searchParams.get("code_challenge")).toHaveLength(43)
   expect(start.headers.get("set-cookie")).toMatch(
-    /__Host-uw_flow=.*HttpOnly; Secure; SameSite=Lax; Max-Age=300/,
+    /^__Host-uw_flow=[\w.-]+; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=300$/,
   )
-  expect(start.headers.get("set-cookie")).not.toContain("Domain=")
-  const snapshot = new Map(store)
-  const path = `/auth/callback?code=x&state=${location.searchParams.get("state")}`
-  for (const cookie of [
-    "",
-    "__Host-uw_flow=wrong",
-    start.headers.get("set-cookie")!.split(";")[0]!,
-  ]) {
-    store = new Map(snapshot)
-    if (cookie && !cookie.includes("wrong"))
-      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 301000)
-    const res = await worker.fetch(request(path, cookie), env())
-    expect(res.headers.get("set-cookie") ?? "").not.toContain("__Host-uw_session=")
+})
+const CLEAR_FLOW = "__Host-uw_flow=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+const discoveries = () =>
+  network.mock.calls.filter(([url]) => String(url).endsWith("openid-configuration")).length
+const exchanges = () =>
+  network.mock.calls.filter(([url]) => String(url).includes("/oauth/token")).length
+async function begin() {
+  const start = await worker.fetch(request("/auth/login"), env())
+  const authorize = new URL(start.headers.get("location") ?? HOST).searchParams
+  return {
+    status: start.status,
+    state: authorize.get("state")!,
+    challenge: authorize.get("code_challenge"),
+    flow: start.headers.get("set-cookie")?.split(";")[0] ?? "",
   }
-  vi.restoreAllMocks()
-  expect(network.mock.calls.filter(([url]) => String(url).includes("/oauth/token"))).toHaveLength(0)
+}
+const callback = (state: string, cookie: string, query = "code=provider-code&state=") =>
+  worker.fetch(request(`/auth/callback?${query}${state}`, cookie), env())
+describe("stateless sign-in start", () => {
+  it("costs no KV and one discovery fetch for a burst of anonymous starts", async () => {
+    const starts = await Promise.all(Array.from({ length: 50 }, begin))
+    starts.push(await begin())
+    expect(starts.map(({ status }) => status)).toEqual(Array(51).fill(302))
+    expect(starts.every(({ flow }) => flow.startsWith("__Host-uw_flow=ey"))).toBe(true)
+    expect(new Set(starts.map(({ flow }) => flow)).size).toBe(51)
+    expect(kv.put).not.toHaveBeenCalled()
+    expect(kv.get).not.toHaveBeenCalled()
+    expect(discoveries()).toBe(1)
+  })
+  it("refetches discovery once after ten minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    await begin()
+    vi.setSystemTime(Date.now() + 599_000)
+    await begin()
+    expect(discoveries()).toBe(1)
+    vi.setSystemTime(Date.now() + 2_000)
+    await begin()
+    await begin()
+    expect(discoveries()).toBe(2)
+  })
+  it.each([
+    [
+      "an upstream failure",
+      () => network.mockImplementationOnce(async () => new Response(null, { status: 503 })),
+    ],
+    ["off-origin endpoints", () => (endpointIssuer = "https://evil.example")],
+  ])("retries discovery after %s only after ten seconds", async (_name, fail) => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    fail()
+    expect((await begin()).status).toBe(502)
+    endpointIssuer = undefined
+    vi.setSystemTime(Date.now() + 9_000)
+    expect((await begin()).status).toBe(502)
+    expect(discoveries()).toBe(1)
+    vi.setSystemTime(Date.now() + 2_000)
+    expect((await begin()).status).toBe(302)
+    expect(discoveries()).toBe(2)
+  })
+})
+describe("callback flow cookie", () => {
+  it("exchanges a matching flow, signs in and clears the flow", async () => {
+    const { state, flow, challenge } = await begin()
+    const res = await callback(state, flow)
+    expect(res.headers.get("location")).toBe(HOST + "/")
+    const [, exchange] = network.mock.calls.find(([url]) => String(url).includes("/oauth/token"))!
+    const verifier = new URLSearchParams(String(exchange?.body)).get("code_verifier")!
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))
+    expect(Buffer.from(digest).toString("base64url")).toBe(challenge)
+    expect(res.headers.getSetCookie()).toEqual([
+      expect.stringMatching(/^__Host-uw_session=/),
+      CLEAR_FLOW,
+    ])
+    expect(exchanges()).toBe(1)
+  })
+  const tamper = (flow: string) => {
+    const parts = flow.split(".")
+    parts[3] = (parts[3]![0] === "A" ? "B" : "A") + parts[3]!.slice(1)
+    return parts.join(".")
+  }
+  it.each<[string, (state: string, flow: string) => Promise<[string, string]>]>([
+    ["a missing cookie", async (state) => [state, ""]],
+    ["another flow's state", async (_state, flow) => [(await begin()).state, flow]],
+    ["a tampered cookie", async (state, flow) => [state, tamper(flow)]],
+    ["a garbled cookie", async (state) => [state, "__Host-uw_flow=%"]],
+    ["a non-JWE cookie", async (state) => [state, "__Host-uw_flow=not.a.flow"]],
+    ["an oversized cookie", async (state) => [state, "__Host-uw_flow=" + "a".repeat(5000)]],
+    [
+      "an expired cookie",
+      async (state, flow) => {
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 301_000)
+        return [state, flow]
+      },
+    ],
+    [
+      "a session ticket presented as the flow",
+      async (state) => {
+        const { cookie } = await login()
+        return [state, cookie.replace("__Host-uw_session=", "__Host-uw_flow=")]
+      },
+    ],
+  ])("rejects %s before any exchange and clears the flow", async (_name, arrange) => {
+    const { state: issued, flow: issuedFlow } = await begin()
+    const [state, cookie] = await arrange(issued, issuedFlow)
+    const before = exchanges()
+    const res = await callback(state, cookie)
+    expect(res.status).toBe(302)
+    expect(res.headers.get("location")).toBe(HOST + "/?error=expired")
+    expect(res.headers.getSetCookie()).toEqual([CLEAR_FLOW])
+    expect(exchanges()).toBe(before)
+  })
+  it("does not accept a flow cookie as a session ticket", async () => {
+    const { flow } = await begin()
+    const res = await worker.fetch(
+      request(ME, flow.replace("__Host-uw_flow=", "__Host-uw_session=")),
+      env(),
+    )
+    await expectSignedOut(res)
+    expect(res.headers.get("set-cookie")).toContain("__Host-uw_session=; ")
+  })
+  it.each([
+    ["error=access_denied", "/?error=access_denied"],
+    ["state=", "/?error=bad_callback"],
+  ])("clears the flow on the %s redirect without an exchange", async (query, location) => {
+    const { flow } = await begin()
+    const res = await callback("", flow, query)
+    expect(res.headers.get("location")).toBe(HOST + location)
+    expect(res.headers.getSetCookie()).toEqual([CLEAR_FLOW])
+    expect(exchanges()).toBe(0)
+  })
+  it("clears the flow when the exchange fails or sign-in throws", async () => {
+    used = true
+    let { state, flow } = await begin()
+    const failed = await callback(state, flow)
+    expect(failed.headers.get("location")).toBe(HOST + "/?error=exchange_failed")
+    expect(failed.headers.getSetCookie()).toEqual([CLEAR_FLOW])
+    used = false
+    bootstrapFailure = "refresh"
+    ;({ state, flow } = await begin())
+    const thrown = await callback(state, flow)
+    expect(thrown.status).toBe(502)
+    expect(thrown.headers.getSetCookie()).toEqual([CLEAR_FLOW])
+  })
 })
 it("caps the original browser session at two hours without persistent account credentials", async () => {
   const { finish, cookie } = await login()
@@ -807,16 +938,13 @@ it.each(["unknown", "", "too-short", "userinfo"])("fails closed for %s", async (
   const { cookie } = await login()
   expect(cookie).toBe("")
 })
-it("does not treat stale KV flow deletion as atomic provider code consumption", async () => {
-  const { path, binding, cookie, flows } = await login()
+it("leaves replay of a still-held flow cookie to provider code consumption", async () => {
+  const { path, binding, cookie } = await login()
   expect(cookie).not.toBe("")
-  // A stale replica can return the flow again. Provider invalid_grant is the authority.
-  store = flows
-  vi.mocked(kv.delete).mockImplementation(async () => {})
   const replay = await worker.fetch(request(path, binding), env())
   expect(replay.headers.get("set-cookie") ?? "").not.toContain("__Host-uw_session=")
   expect(replay.headers.get("location")).toBe(HOST + "/?error=exchange_failed")
-  expect(network.mock.calls.filter(([url]) => String(url).includes("/oauth/token"))).toHaveLength(2)
+  expect(exchanges()).toBe(2)
 })
 it("clears the cookie even when eventual KV logout deletion fails", async () => {
   const { cookie } = await login()
@@ -1570,8 +1698,8 @@ describe("hosted recap", () => {
       const session = { accessToken: "t", handle: "alice", expiresAt: Date.now() - 1 }
       const params = new URL(active.origin + route.path).searchParams
       await expect(
-        readData(route.path.split("?")[0] as "/api/recap", params, session),
-      ).rejects.toBeInstanceOf(SessionExpired)
+        data.readData(route.path.split("?")[0] as "/api/recap", params, session),
+      ).rejects.toBeInstanceOf(data.SessionExpired)
       expect(upstreamCalls(route.fragment)).toHaveLength(0)
     })
 
@@ -1899,21 +2027,20 @@ describe.each(Object.values(PROFILES))("$name profile", (selected) => {
       SESSIONS: kv,
       ENTIRE_ISSUER: "https://stale.example",
       ENTIRE_CLIENT_ID: selected.clientId,
-      [HOSTED_POLICY]: selected,
-      [TICKETS]: (await prepareTickets(env(), selected))!,
+      [auth.HOSTED_POLICY]: selected,
+      [tickets.TICKETS]: (await tickets.prepareTickets(env(), selected))!,
     }
-    const start = await startLogin(bindings, new URL(selected.origin + "/auth/login"))
+    const start = await auth.startLogin(bindings, new URL(selected.origin + "/auth/login"))
     const state = new URL(start.headers.get("location")!).searchParams.get("state")!
     const binding = start.headers.get("set-cookie")!.split(";")[0]!
     const callback = `${selected.origin}/auth/callback?code=provider-code&state=${state}`
-    await completeLogin(
+    await auth.completeLogin(
       bindings,
       new URL(callback),
       request(callback.slice(selected.origin.length), binding),
     )
     const urls = network.mock.calls.map(([url]) => String(url))
     expect(urls.filter((url) => url.endsWith("openid-configuration"))).toEqual([
-      `${selected.issuer}/.well-known/openid-configuration`,
       `${selected.issuer}/.well-known/openid-configuration`,
     ])
     expect(urls).toContain(`${selected.issuer}/api/v1/me`)

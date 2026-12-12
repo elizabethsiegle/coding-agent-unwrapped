@@ -29,8 +29,11 @@ Operator checklist (not performed by this change): staging needs its `AI` bindin
 AI activation and `PRODUCTION_ENABLED` need separate approval. This change deploys nothing and
 provisions no keys, registration or infrastructure. Staging smoke test: sign in, see the ten
 cards, and confirm Words makes no request until **Analyze my words** is pressed.
-KV holds only short-lived browser-bound PKCE state. Account credentials stay request-local;
-a host-only HttpOnly/Secure/SameSite=Lax JWE seals the Core ticket with an immutable <=2h cap.
+KV holds no sign-in state, only the Words cache. The PKCE verifier and `state` ride in a sealed,
+host-only `__Host-uw_flow` cookie for at most 300s, and the callback clears it on every outcome.
+Discovery is cached per isolate (10 min, failures 10 s), so anonymous starts cost at most one
+upstream fetch per isolate per TTL; that bound is per isolate, not global. Account credentials
+stay request-local; a host-only HttpOnly/Secure/SameSite=Lax JWE seals the Core ticket with an immutable <=2h cap.
 Logout confirms Core revocation or reports local-only sign-out; issued bearers remain broad.
 Operators must supply, per environment, `STAGING_ASSERTION_KEY`/`STAGING_ASSERTION_ALG`/
 `STAGING_COOKIE_KEY` or `PRODUCTION_ASSERTION_KEY`/`PRODUCTION_ASSERTION_ALG`/`PRODUCTION_COOKIE_KEY`
@@ -101,13 +104,13 @@ OAuth 2.0 authorization code with PKCE against the Entire login server, discover
 `${ENTIRE_ISSUER}/.well-known/openid-configuration`. A **public client**: the issuer offers
 `token_endpoint_auth_method: "none"`, so there is no client secret anywhere in this project.
 
-| Route                | What it does                                                           |
-| -------------------- | ---------------------------------------------------------------------- |
-| `GET /auth/login`    | Stores a PKCE verifier and `state` in KV, redirects to `/authorize`    |
-| `GET /auth/callback` | Validates `state` (single use), exchanges the code, sets the ticket    |
-| `POST /auth/logout`  | Revokes the Core ticket and clears the cookie                          |
-| `GET /api/me`        | `{handle, displayName, mode, signInAvailable}` for the current visitor |
-| `POST /api/words`    | Analyzes the signed-in visitor’s prompt vocabulary                     |
+| Route                | What it does                                                                       |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `GET /auth/login`    | Seals a PKCE verifier and `state` in a flow cookie, redirects to `/authorize`      |
+| `GET /auth/callback` | Matches `state` to the flow cookie, clears it, exchanges the code, sets the ticket |
+| `POST /auth/logout`  | Revokes the Core ticket and clears the cookie                                      |
+| `GET /api/me`        | `{handle, displayName, mode, signInAvailable}` for the current visitor             |
+| `POST /api/words`    | Analyzes the signed-in visitor’s prompt vocabulary                                 |
 
 Scope is `openid profile offline_access` and nothing more. `entire:repo-access` and
 `entire:ops-access` are deliberately not requested: the deck uses the visitor’s own recap, activity and session reads.

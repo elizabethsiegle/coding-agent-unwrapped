@@ -13,7 +13,9 @@ import {
   callTicket,
   clearTicket,
   identity,
+  openFlow,
   openTicket,
+  sealFlow,
   sealTicket,
   TICKETS,
   type TicketContext,
@@ -23,8 +25,8 @@ import {
 export const HOSTED_POLICY = Symbol("hosted-policy")
 const HOSTED_COOKIE = "__Host-uw_session"
 
-/** The authorize round trip is a few seconds of real time. Five minutes is generous. */
-const FLOW_TTL_SECONDS = 300
+const DISCOVERY_TTL_MS = 600_000
+const DISCOVERY_FAILURE_TTL_MS = 10_000
 
 /**
  * `openid` and `profile` identify the visitor (`preferred_username` is the handle the deck
@@ -45,14 +47,6 @@ export interface Session {
   wordsIdentity?: string
 }
 
-interface FlowState {
-  codeVerifier: string
-  binding: string
-  deadline: number
-  /** Where to send the browser once the exchange succeeds. Same-origin paths only. */
-  next: string
-}
-
 interface Discovery {
   authorization_endpoint: string
   token_endpoint: string
@@ -60,7 +54,6 @@ interface Discovery {
 }
 
 export interface AuthEnv {
-  SESSIONS: KVNamespace
   [HOSTED_POLICY]: Profile
   [TICKETS]: TicketContext
   ENTIRE_ISSUER?: string
@@ -96,17 +89,38 @@ async function challengeFor(verifier: string): Promise<string> {
  * here, so a login server that moves one does not silently break sign-in. Every endpoint must
  * stay on the pinned issuer's origin.
  */
-async function discover(issuer: string, hosted: Profile): Promise<Discovery> {
-  const res = await fetch(`${issuer}/.well-known/openid-configuration`, { redirect: "manual" })
+async function fetchDiscovery(issuer: string): Promise<Discovery> {
+  const res = await fetch(`${issuer}/.well-known/openid-configuration`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(4000),
+  })
   if (!res.ok) throw new Error(`Discovery failed with ${res.status}`)
   const value = (await res.json()) as Discovery
   if (
     [value.authorization_endpoint, value.token_endpoint, value.userinfo_endpoint].some(
-      (endpoint) => new URL(endpoint).origin !== new URL(hosted.issuer).origin,
+      (endpoint) => new URL(endpoint).origin !== new URL(issuer).origin,
     )
   )
     throw new Error("Untrusted endpoint")
   return value
+}
+
+/**
+ * Per isolate, so anonymous sign-in starts cost at most one upstream fetch per isolate per TTL.
+ * Concurrent callers share the in-flight fetch; failures expire quickly so an outage heals.
+ */
+const discoveries = new Map<string, { value: Promise<Discovery>; expires: number }>()
+
+function discover(hosted: Profile): Promise<Discovery> {
+  const cached = discoveries.get(hosted.issuer)
+  if (cached && Date.now() < cached.expires) return cached.value
+  const entry = { value: fetchDiscovery(hosted.issuer), expires: Infinity }
+  discoveries.set(hosted.issuer, entry)
+  entry.value.then(
+    () => (entry.expires = Date.now() + DISCOVERY_TTL_MS),
+    () => (entry.expires = Date.now() + DISCOVERY_FAILURE_TTL_MS),
+  )
+  return entry.value
 }
 
 /* ── Cookies ───────────────────────────────────────────────────────────────── */
@@ -119,15 +133,6 @@ export function readCookie(request: Request, name: string): string | null {
     if (key === name) return decodeURIComponent(rest.join("="))
   }
   return null
-}
-
-function sessionCookie(id: string, maxAge: number, name: string): string {
-  // SameSite=Lax, not None: the deck is only ever opened top-level, and Lax is what makes the
-  // cookie survive the redirect back from the login server while staying useless cross-site.
-  return (
-    `${name}=${encodeURIComponent(id)}; Path=/; HttpOnly; Secure; ` +
-    `SameSite=Lax; Max-Age=${maxAge}`
-  )
 }
 
 /* ── Sessions ──────────────────────────────────────────────────────────────── */
@@ -168,26 +173,10 @@ function redirectUri(url: URL): string {
   return `${url.origin}/auth/callback`
 }
 
-/** Same-origin paths only, so a crafted link cannot bounce somebody off this site after login. */
-function safeNext(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/"
-  return raw
-}
-
 export async function startLogin(env: AuthEnv, url: URL): Promise<Response> {
-  const { authorization_endpoint } = await discover(issuerOf(env), env[HOSTED_POLICY])
+  const { authorization_endpoint } = await discover(env[HOSTED_POLICY])
   const state = randomId()
   const verifier = randomId(48)
-
-  const flow: FlowState = {
-    codeVerifier: verifier,
-    binding: randomId(),
-    deadline: Date.now() + FLOW_TTL_SECONDS * 1000,
-    next: safeNext(url.searchParams.get("next")),
-  }
-  await env.SESSIONS.put(`flow:${state}`, JSON.stringify(flow), {
-    expirationTtl: FLOW_TTL_SECONDS,
-  })
 
   const authorize = new URL(authorization_endpoint)
   authorize.search = new URLSearchParams({
@@ -204,7 +193,7 @@ export async function startLogin(env: AuthEnv, url: URL): Promise<Response> {
     status: 302,
     headers: {
       location: authorize.toString(),
-      "set-cookie": sessionCookie(flow.binding, FLOW_TTL_SECONDS, "__Host-uw_flow"),
+      "set-cookie": await sealFlow(env[TICKETS], { state, codeVerifier: verifier }),
     },
   })
 }
@@ -218,19 +207,17 @@ export async function completeLogin(env: AuthEnv, url: URL, request: Request): P
   const state = url.searchParams.get("state")
   if (!code || !state) return Response.redirect(`${url.origin}/?error=bad_callback`, 302)
 
-  // KV deletion is replay reduction; Core atomically consumes the provider code.
-  const flow = await env.SESSIONS.get<FlowState>(`flow:${state}`, "json")
-  await env.SESSIONS.delete(`flow:${state}`)
-  if (
-    !flow ||
-    !flow.binding ||
-    readCookie(request, "__Host-uw_flow") !== flow.binding ||
-    !flow.deadline ||
-    flow.deadline <= Date.now()
-  )
-    return Response.redirect(`${url.origin}/?error=expired`, 302)
+  // The flow cookie binds the browser; Core atomically consumes the provider code on replay.
+  let flow: string | null = null
+  try {
+    flow = readCookie(request, "__Host-uw_flow")
+  } catch {
+    // A malformed cookie is the same as no flow.
+  }
+  const codeVerifier = await openFlow(env[TICKETS], flow, state)
+  if (!codeVerifier) return Response.redirect(`${url.origin}/?error=expired`, 302)
 
-  const { token_endpoint, userinfo_endpoint } = await discover(issuerOf(env), env[HOSTED_POLICY])
+  const { token_endpoint, userinfo_endpoint } = await discover(env[HOSTED_POLICY])
   const tokenRes = await fetch(token_endpoint, {
     redirect: "manual",
     signal: AbortSignal.timeout(4000),
@@ -241,7 +228,7 @@ export async function completeLogin(env: AuthEnv, url: URL, request: Request): P
       code,
       redirect_uri: redirectUri(url),
       client_id: env.ENTIRE_CLIENT_ID!,
-      code_verifier: flow.codeVerifier,
+      code_verifier: codeVerifier,
     }),
   })
   if (!tokenRes.ok) return Response.redirect(`${url.origin}/?error=exchange_failed`, 302)
@@ -274,7 +261,7 @@ export async function completeLogin(env: AuthEnv, url: URL, request: Request): P
     exp,
     jti: crypto.randomUUID(),
   })
-  return new Response(null, { status: 302, headers: { location: `${url.origin}${flow.next}` } })
+  return new Response(null, { status: 302, headers: { location: `${url.origin}/` } })
 }
 
 /**

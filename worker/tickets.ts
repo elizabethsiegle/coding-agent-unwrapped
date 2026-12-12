@@ -11,6 +11,10 @@ export interface TicketState {
   exp: number
   jti: string
 }
+export interface FlowState {
+  state: string
+  codeVerifier: string
+}
 export type AssertionAlg = "EdDSA" | "RS256"
 export interface TicketContext {
   profile: Profile
@@ -21,6 +25,13 @@ export interface TicketContext {
   deadline?: number
 }
 export const clearTicket = "__Host-uw_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+/** The authorize round trip is a few seconds of real time. Five minutes is generous. */
+const FLOW_TTL_SECONDS = 300
+// SameSite=Lax, not None: the deck is only ever opened top-level, and Lax is what makes the
+// cookie survive the redirect back from the login server while staying useless cross-site.
+const flowCookie = (value: string, maxAge: number) =>
+  `__Host-uw_flow=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`
+export const clearFlow = flowCookie("", 0)
 export const unconfirmedLogout = () =>
   new Response(
     "Signed out locally; account session revocation could not be confirmed. Try again later.",
@@ -184,6 +195,43 @@ export async function openTicket(
     )
       return null
     return payload as unknown as TicketState
+  } catch {
+    return null
+  }
+}
+
+const flowAudience = (context: TicketContext) => `${context.profile.origin}#flow`
+
+export async function sealFlow(context: TicketContext, flow: FlowState) {
+  const value = await new EncryptJWT({ state: flow.state, codeVerifier: flow.codeVerifier })
+    .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+    .setIssuer(context.profile.issuer)
+    .setAudience(flowAudience(context))
+    .setIssuedAt(now())
+    .setExpirationTime(now() + FLOW_TTL_SECONDS)
+    .encrypt(context.cookieKey)
+  return flowCookie(value, FLOW_TTL_SECONDS)
+}
+
+/** The sealed code verifier, only for an unexpired flow issued with this `state`. */
+export async function openFlow(
+  context: TicketContext,
+  value: string | null,
+  state: string,
+): Promise<string | null> {
+  try {
+    if (!value || value.length > 4096) return null
+    const { payload } = await jwtDecrypt(value, context.cookieKey, {
+      issuer: context.profile.issuer,
+      audience: flowAudience(context),
+      requiredClaims: ["exp"],
+      keyManagementAlgorithms: ["dir"],
+      contentEncryptionAlgorithms: ["A256GCM"],
+      currentDate: new Date(Date.now()),
+    })
+    if (!nonempty(payload.state) || payload.state !== state || !nonempty(payload.codeVerifier))
+      return null
+    return payload.codeVerifier
   } catch {
     return null
   }

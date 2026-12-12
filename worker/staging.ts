@@ -1,7 +1,7 @@
 import { completeLogin, HOSTED_POLICY, loadSession, logout, startLogin } from "./auth"
 import { activityQuery, calendarWindow, readData, SessionExpired } from "./data"
 import { resolveProfile } from "./deployment"
-import { clearTicket, prepareTickets, TICKETS, unconfirmedLogout } from "./tickets"
+import { clearFlow, clearTicket, prepareTickets, TICKETS, unconfirmedLogout } from "./tickets"
 import { readWords } from "./words"
 
 interface HostedEnv extends Record<string, unknown> {
@@ -42,7 +42,6 @@ export default {
     if (!tickets && path === "/auth/logout") return unconfirmedLogout()
     if (!tickets) return me ? signedOut() : reply({ error: "unavailable" }, 403)
     const auth = {
-      SESSIONS: sessions,
       ENTIRE_ISSUER: profile.issuer,
       ENTIRE_CLIENT_ID: profile.clientId,
       [HOSTED_POLICY]: profile,
@@ -80,6 +79,8 @@ export default {
     const headers = new Headers(response.headers)
     headers.set("cache-control", "private, no-store")
     if (tickets.cookie) headers.set("set-cookie", tickets.cookie)
+    // Every callback outcome, thrown failures included, ends the sign-in flow.
+    if (path === "/auth/callback") headers.append("set-cookie", clearFlow)
     return new Response(response.body, { status: response.status, headers })
   },
 }

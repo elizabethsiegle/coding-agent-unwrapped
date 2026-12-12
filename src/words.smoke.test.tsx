@@ -68,12 +68,12 @@ const env = () => ({
   AI: ai,
 })
 const absorb = (res: Response) => {
-  const header = res.headers.get("set-cookie")
-  if (!header) return
-  const [pair = ""] = header.split(";")
-  const [name = "", value = ""] = pair.split("=")
-  if (/Max-Age=0/.test(header)) jar.delete(name)
-  else jar.set(name, value)
+  for (const header of res.headers.getSetCookie()) {
+    const [pair = ""] = header.split(";")
+    const [name = "", value = ""] = pair.split("=")
+    if (/Max-Age=0/.test(header)) jar.delete(name)
+    else jar.set(name, value)
+  }
 }
 const cookieHeader = () => [...jar].map(([name, value]) => `${name}=${value}`).join("; ")
 // jsdom cannot make a browser set Origin; exact-Origin denial is proven in worker/session-tickets.test.ts.
