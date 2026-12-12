@@ -6,11 +6,10 @@ interface __BaseEnv_WorkerBindings {
   ASSETS: Fetcher
   ENTIRE_ISSUER: "https://us.auth.entire.io"
   ENTIRE_CLIENT_ID: string
-  ENTIRE_TOKEN: string
 }
 declare namespace Cloudflare {
   interface GlobalProps {
-    mainModule: typeof import("./index")
+    mainModule: typeof import("./staging")
   }
   interface Env extends __BaseEnv_WorkerBindings {}
 }
@@ -20,7 +19,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 }
 declare namespace NodeJS {
   interface ProcessEnv extends StringifyValues<
-    Pick<Cloudflare.Env, "ENTIRE_ISSUER" | "ENTIRE_CLIENT_ID" | "ENTIRE_TOKEN">
+    Pick<Cloudflare.Env, "ENTIRE_ISSUER" | "ENTIRE_CLIENT_ID">
   > {}
 }
 declare module "*.txt" {

@@ -52,13 +52,7 @@ function Routed({ signInError }: { signInError: string | null }) {
   }, [viewer.displayName])
 
   if (!viewer.handle) {
-    return (
-      <LandingPage
-        signInAvailable={viewer.signInAvailable}
-        signInProblem={viewer.signInProblem}
-        error={signInError}
-      />
-    )
+    return <LandingPage signInAvailable={viewer.signInAvailable} error={signInError} />
   }
   return <DeckPage viewer={viewer} handle={viewer.handle} />
 }
@@ -76,10 +70,6 @@ function Booting() {
 }
 
 function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
-  // Hosted production always presents the signed-in visitor, never an owner fallback.
-  const owned = false
-  const signInAvailable = viewer.signInAvailable
-
   return (
     <main className="mx-auto flex h-full max-h-[56rem] w-full max-w-4xl flex-col px-4 pt-5 pb-3 sm:px-6">
       <header className="flex items-baseline justify-between gap-3 pb-4">
@@ -92,25 +82,14 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
           )}
         </div>
         <span className="shrink-0">
-          {owned ? (
-            signInAvailable ? (
-              <a
-                href="/auth/login"
-                className="font-mono text-note text-muted underline-offset-4 hover:text-default hover:underline"
-              >
-                See your own year
-              </a>
-            ) : null
-          ) : (
-            <form action="/auth/logout" method="POST">
-              <button
-                type="submit"
-                className="font-mono text-note text-muted underline-offset-4 hover:text-default hover:underline"
-              >
-                Sign out
-              </button>
-            </form>
-          )}
+          <form action="/auth/logout" method="POST">
+            <button
+              type="submit"
+              className="font-mono text-note text-muted underline-offset-4 hover:text-default hover:underline"
+            >
+              Sign out
+            </button>
+          </form>
         </span>
       </header>
       <SuspenseQueryBoundary
@@ -122,7 +101,7 @@ function DeckPage({ viewer, handle }: { viewer: Viewer; handle: string }) {
         shouldLog={(error) => !needsSignIn(error)}
         renderError={(error, retry) => <LoadFailure error={error} retry={retry} />}
       >
-        <UnwrappedBody handle={handle} displayName={viewer.displayName} personal={!owned} />
+        <UnwrappedBody handle={handle} displayName={viewer.displayName} personal />
       </SuspenseQueryBoundary>
     </main>
   )

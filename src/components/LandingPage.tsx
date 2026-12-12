@@ -2,12 +2,9 @@ import { UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 
 export function LandingPage({
   signInAvailable,
-  signInProblem,
   error,
 }: {
   signInAvailable: boolean
-  /** Why signing in is not on offer, when a client id is set but the server will not take it. */
-  signInProblem?: string
   /** An `?error=` the login server or the callback handed back, if any. */
   error: string | null
 }) {
@@ -44,15 +41,6 @@ export function LandingPage({
           ) : (
             <h2 className="pass-heading">Browser sign-in is unavailable.</h2>
           )}
-
-          {signInProblem ? (
-            <details className="mt-5 border-t border-subtle pt-3 text-sm text-muted">
-              <summary className="w-fit cursor-pointer py-1">
-                Why is browser sign-in unavailable?
-              </summary>
-              <p className="pt-1 break-words">{signInProblem}</p>
-            </details>
-          ) : null}
         </div>
       </div>
     </main>

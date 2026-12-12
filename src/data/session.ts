@@ -13,14 +13,7 @@ export interface Viewer {
    * plain-text error page somewhere else.
    */
   signInAvailable: boolean
-  /** The login server's own reason, when a client id is set but it will not accept it. */
-  signInProblem?: string
-  /**
-   * How the deck got a credential. "visitor" is this person's own year. "owner" is the
-   * ENTIRE_TOKEN holder's year, shown to everyone who opens the site, so the header has to
-   * say whose it is rather than quietly implying it belongs to whoever is reading.
-   */
-  mode: "visitor" | "owner" | null
+  mode: "visitor" | null
 }
 
 /**

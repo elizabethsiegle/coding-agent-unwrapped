@@ -62,46 +62,42 @@ it.each([false, true])(
 const paths = (network: ReturnType<typeof open>) =>
   network.mock.calls.map(([url]) => new URL(String(url), "https://unwrapped.partial.to").pathname)
 
-it.each(["visitor", "owner"])(
-  "renders the ten-card deck, one activity read and POST logout for viewer mode=%s",
-  async (mode) => {
-    const network = open("ada", true, mode)
-    await screen.findByRole("region", { name: "Skills" })
-    expect(
-      screen.getAllByRole("region").map((section) => section.getAttribute("aria-label")),
-    ).toEqual([
-      "Cover",
-      "Your year",
-      "Rhythm",
-      "Night shift",
-      "Agents",
-      "Words",
-      "Skills",
-      "Persona",
-      "Share",
-      "Colophon",
-    ])
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 10")
-    expect(screen.getByLabelText("Progress").children).toHaveLength(10)
-    expect(paths(network)).toEqual(["/api/me", ...Array(13).fill("/api/recap"), "/api/activity"])
-    const activity = network.mock.calls
-      .map(([url]) => String(url))
-      .filter((url) => url.startsWith("/api/activity"))
-    expect(activity).toEqual([
-      `/api/activity?timeframe=last-6-months&timezone=${encodeURIComponent(resolveTimezone())}&limit=2000`,
-    ])
-    expect(paths(network)).not.toContain("/api/words")
-    expect(screen.getByRole("region", { name: "Rhythm" })).toHaveTextContent("2.5h")
-    expect(document.body.textContent).toContain("3 Jul to 12 Sep 2026")
-    const form = screen.getByRole("button", { name: "Sign out" }).closest("form")!
-    expect(form.method).toBe("post")
-    expect(form.getAttribute("action")).toBe("/auth/logout")
-    expect(screen.queryByRole("link", { name: /your own year/i })).not.toBeInTheDocument()
-    for (let i = 0; i < 9; i++) fireEvent.click(screen.getByRole("button", { name: /next card/i }))
-    expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("10 / 10")
-    expect(screen.getByRole("button", { name: /next card/i })).toBeDisabled()
-  },
-)
+it("renders the ten-card deck, one activity read and POST logout", async () => {
+  const network = open("ada", true)
+  await screen.findByRole("region", { name: "Skills" })
+  expect(
+    screen.getAllByRole("region").map((section) => section.getAttribute("aria-label")),
+  ).toEqual([
+    "Cover",
+    "Your year",
+    "Rhythm",
+    "Night shift",
+    "Agents",
+    "Words",
+    "Skills",
+    "Persona",
+    "Share",
+    "Colophon",
+  ])
+  expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 10")
+  expect(screen.getByLabelText("Progress").children).toHaveLength(10)
+  expect(paths(network)).toEqual(["/api/me", ...Array(13).fill("/api/recap"), "/api/activity"])
+  const activity = network.mock.calls
+    .map(([url]) => String(url))
+    .filter((url) => url.startsWith("/api/activity"))
+  expect(activity).toEqual([
+    `/api/activity?timeframe=last-6-months&timezone=${encodeURIComponent(resolveTimezone())}&limit=2000`,
+  ])
+  expect(paths(network)).not.toContain("/api/words")
+  expect(screen.getByRole("region", { name: "Rhythm" })).toHaveTextContent("2.5h")
+  expect(document.body.textContent).toContain("3 Jul to 12 Sep 2026")
+  const form = screen.getByRole("button", { name: "Sign out" }).closest("form")!
+  expect(form.method).toBe("post")
+  expect(form.getAttribute("action")).toBe("/auth/logout")
+  for (let i = 0; i < 9; i++) fireEvent.click(screen.getByRole("button", { name: /next card/i }))
+  expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("10 / 10")
+  expect(screen.getByRole("button", { name: /next card/i })).toBeDisabled()
+})
 
 it("still renders the deck, with unavailable hour states, when the activity read fails", async () => {
   open("ada", true, "visitor", undefined, 500)

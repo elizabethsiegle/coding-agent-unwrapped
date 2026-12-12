@@ -11,7 +11,7 @@ const config = ts.parseConfigFileTextToJson(
 const sections = [config, config.env?.staging ?? config, config.env?.production ?? config]
 const entrypoints = import.meta.glob<{
   default: { fetch(request: Request, env: any): Promise<Response> }
-}>(["./index.ts", "./staging.ts"])
+}>(["./staging.ts"])
 const denied = [
   "/api/me?token=owner",
   "/api/recap",
@@ -44,7 +44,6 @@ it.each(["default", "staging", "production"])(
     )
     const env = {
       ...section.vars,
-      ENTIRE_TOKEN: "owner-secret",
       ENTIRE_API_BASE_URL: "https://attacker.invalid",
       SESSIONS: { get: forbidden, put: forbidden, delete: forbidden },
       STAGING_SESSIONS: { get: forbidden, put: forbidden, delete: forbidden },

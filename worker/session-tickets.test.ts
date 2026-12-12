@@ -8,7 +8,7 @@ import { readData, SessionExpired } from "./data"
 import { PROFILES, type Profile } from "./deployment"
 import worker from "./staging"
 import { assertionKeysFor, ed25519Key, rsaKey } from "./testKeys"
-import type { AssertionAlg } from "./tickets"
+import { type AssertionAlg, prepareTickets, TICKETS } from "./tickets"
 
 const HOST = "https://unwrapped.partial.to"
 const ISSUER = "https://us.auth.partial.to"
@@ -73,7 +73,6 @@ function env(overrides: Record<string, unknown> = {}) {
     [`${active.name.toUpperCase()}_ASSERTION_KEY`]: assertionKey,
     [`${active.name.toUpperCase()}_ASSERTION_ALG`]: mode,
     [`${active.name.toUpperCase()}_COOKIE_KEY`]: btoa(String.fromCharCode(...cookieKey)),
-    ENTIRE_TOKEN: "owner-secret",
     ENTIRE_API_BASE_URL: "https://evil.example",
     ASSETS: { fetch: async () => new Response("static") },
     ...overrides,
@@ -994,7 +993,6 @@ describe("hosted words", () => {
           accept: "application/json",
         })
         expect(JSON.stringify(network.mock.calls)).not.toContain("evil.example")
-        expect(JSON.stringify(network.mock.calls)).not.toContain("owner-secret")
       },
     )
   })
@@ -1609,13 +1607,12 @@ describe("hosted recap", () => {
       },
     )
 
-    it("ignores env ENTIRE_API_BASE_URL and ENTIRE_TOKEN", async () => {
+    it("ignores env ENTIRE_API_BASE_URL", async () => {
       const { cookie } = await login()
       upstream(() => json(route.body()))
       await worker.fetch(request(route.path, cookie), env())
-      const [url, init] = upstreamCalls(route.fragment)[0]!
+      const [url] = upstreamCalls(route.fragment)[0]!
       expect(String(url)).toContain(active.apis.us)
-      expect(JSON.stringify(init?.headers)).not.toContain("owner-secret")
       expect(network.mock.calls.some(([u]) => String(u).includes("evil.example"))).toBe(false)
     })
   })
@@ -1898,8 +1895,6 @@ describe.each(Object.values(PROFILES))("$name profile", (selected) => {
   })
 
   it("discovers and reads the display name from the profile issuer, not ENTIRE_ISSUER", async () => {
-    const ticketsModule = "./tickets"
-    const { prepareTickets, TICKETS } = await import(ticketsModule)
     const bindings = {
       SESSIONS: kv,
       ENTIRE_ISSUER: "https://stale.example",

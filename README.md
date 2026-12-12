@@ -9,8 +9,8 @@ Only selected-profile browser PKCE login/callback, `GET /api/me`, same-origin PO
 two private aggregate reads, `GET /api/recap` (2026 year or calendar months) and
 `GET /api/activity` (hourly), can be enabled. Those reads serve the signed-in account only:
 the request-local session calls its own home-region API, only projected minimal aggregates
-return, responses are private/no-store, and anything unexpected fails closed. Sessions, trails,
-pasted credentials and owner fallback remain denied.
+return, responses are private/no-store, and anything unexpected fails closed. Sessions and
+trails remain denied.
 
 `POST /api/words` is also admitted: exact profile Origin, no query string, signed-in Core-ticket
 session only (401 otherwise; GET, queries and other origins get 403). It reads only that
@@ -63,8 +63,7 @@ Assumptions not verified against live Core: the same client keeps working, overl
 keys may be registered, session expiry is immutable, and swapped ticket handles are not bound to
 the assertion key. Never put key material, tickets or assertions in logs.
 
-The sections below describe that **legacy router and deck capabilities**, not available
-hosted functionality. The Running it section uses the guarded entrypoint, not that router.
+The sections below describe the data the deck reads and how sign-in works.
 
 ## Where it reads from
 
@@ -102,20 +101,20 @@ OAuth 2.0 authorization code with PKCE against the Entire login server, discover
 `${ENTIRE_ISSUER}/.well-known/openid-configuration`. A **public client**: the issuer offers
 `token_endpoint_auth_method: "none"`, so there is no client secret anywhere in this project.
 
-| Route                | What it does                                                          |
-| -------------------- | --------------------------------------------------------------------- |
-| `GET /auth/login`    | Stores a PKCE verifier and `state` in KV, redirects to `/authorize`   |
-| `GET /auth/callback` | Validates `state` (single use), exchanges the code, creates a session |
-| `GET /auth/logout`   | Deletes the session and clears the cookie                             |
-| `GET /api/me`        | `{handle, signInAvailable}` for the current visitor                   |
-| `POST /api/words`    | Analyzes the signed-in visitor’s prompt vocabulary                    |
+| Route                | What it does                                                           |
+| -------------------- | ---------------------------------------------------------------------- |
+| `GET /auth/login`    | Stores a PKCE verifier and `state` in KV, redirects to `/authorize`    |
+| `GET /auth/callback` | Validates `state` (single use), exchanges the code, sets the ticket    |
+| `POST /auth/logout`  | Revokes the Core ticket and clears the cookie                          |
+| `GET /api/me`        | `{handle, displayName, mode, signInAvailable}` for the current visitor |
+| `POST /api/words`    | Analyzes the signed-in visitor’s prompt vocabulary                     |
 
 Scope is `openid profile offline_access` and nothing more. `entire:repo-access` and
 `entire:ops-access` are deliberately not requested: the deck uses the visitor’s own recap, activity and session reads.
 
-**Tokens never reach the browser.** They are written to KV under an opaque session id, and the
-browser carries only that id in an `HttpOnly; Secure; SameSite=Lax` cookie. A token in
-JavaScript-readable storage is one XSS away from being somebody's whole Entire account.
+**Tokens never reach the browser.** The browser carries only a sealed Core ticket in a
+`__Host-` `HttpOnly; Secure; SameSite=Lax` cookie. A token in JavaScript-readable storage is one
+XSS away from being somebody's whole Entire account.
 
 ### What you need to register
 
@@ -132,44 +131,6 @@ Entire login server:
 The issuer publishes no `registration_endpoint`, so this is an out-of-band step: OAuth clients
 are registered inside entire-core (the `entiredb` checkout) by an operator, the same way
 `entire-cli` and `entire-goproxy` were.
-
-### The terminal route, which needs nothing registered
-
-**Sign in with Entire** opens the OAuth flow when the login server accepts the configured client.
-Visitors can also choose **Use a CLI token instead**. When browser sign-in is unavailable,
-the token form opens directly.
-
-Run `entire auth token` in a signed-in terminal and paste the result into the form.
-`POST /auth/token` checks the token against the login server's `/userinfo` endpoint before
-creating a session.
-
-The pasted value is treated as a credential from the first byte:
-
-- it is `POST`ed, never put in a URL or the address bar;
-- the request is refused cross-origin, so nobody can be walked into somebody else's account;
-- a paste with whitespace or control characters in it is refused before Entire is asked;
-- it goes to KV under an opaque session id, exactly like an OAuth token, and the reply says
-  only which handle it turned out to belong to;
-- the transcript prints its length and last four characters, never the token;
-- the field is a password field and is cleared the moment the Worker answers;
-- the session expires when the token's own `exp` says it does, because there is no refresh
-  token to extend it, and the deck then says "run the command again" rather than "sign in".
-
-### Until then: ENTIRE_TOKEN
-
-Set `ENTIRE_TOKEN` to a personal Entire token and the deck works immediately, with no client
-registration, by reading as that one person.
-
-**Everybody who opens the site then sees the token holder's year**, because `/me/...` reports
-on whoever holds the credential. That is the right trade for a local run or a demo and the
-wrong one for a link you post, so the header says whose year is on screen and offers a sign-in
-to anyone who would rather see their own. A signed-in visitor always outranks `ENTIRE_TOKEN`.
-
-The token stays on the server: it is a Worker secret, never a `var`, and no response carries
-it. The owner's name comes from `/userinfo` rather than configuration, so the name on the deck
-cannot drift from the credential being spent.
-
-Personal session, trail and word-analysis routes require a visitor's own credential. Owner mode can display the recorded vocabulary for the featured account.
 
 ## Ten cards, not twelve
 
@@ -192,10 +153,9 @@ alone and its sentence says only what those counts show.
 
 ## Sessions and expiry
 
-A session lasts 14 days unused. Access tokens are refreshed automatically from the stored
-refresh token before an upstream read; when that fails, the deck asks the visitor to sign in
-again rather than showing a failure. No operator action is needed, and there is no shared
-credential to rotate.
+A session is a sealed Core ticket capped at two hours. When it can no longer be used, the deck
+asks the visitor to sign in again rather than showing a failure. There is no shared credential
+to rotate.
 
 ## Repository sync
 
@@ -249,8 +209,8 @@ On the Share card, choose wide (1200 × 630), square (1080 × 1080) or vertical 
 ## Layout
 
 ```
-worker/auth.ts        the PKCE sign-in flow and server-side sessions
-worker/index.ts       the allowlisted proxy; spends a visitor's token only on their own reads
+worker/auth.ts        the PKCE sign-in flow and ticket-backed sessions
+worker/staging.ts     the allowlisted entrypoint; spends a visitor's token only on their own reads
 src/data/session.ts   who is signed in
 src/App.tsx           the router: landing page or deck
 src/components/ShareComposer.tsx   the composed image, its toggles, and the ways out of it

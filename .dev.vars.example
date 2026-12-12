@@ -7,7 +7,3 @@
 # This is a public client (the issuer offers token_endpoint_auth_method "none"), so there is
 # no client secret to set anywhere.
 ENTIRE_CLIENT_ID=
-
-# A personal Entire token. Set it and the deck serves that one person's year to everyone.
-# Leave it empty to require sign-in instead. Get one with: entire auth token
-ENTIRE_TOKEN=
