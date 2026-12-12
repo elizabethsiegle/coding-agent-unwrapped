@@ -1422,6 +1422,13 @@ describe("hosted words", () => {
       expect(sessionCalls()).toHaveLength(2)
       expect(ai.run).toHaveBeenCalledTimes(2)
     })
+    it("misses for the same account under another profile after the first is cached", async () => {
+      await call(await signIn())
+      active = PROFILES.production
+      expect((await call(await signIn())).status).toBe(200)
+      expect(sessionCalls()).toHaveLength(2)
+      expect(ai.run).toHaveBeenCalledTimes(2)
+    })
     it("survives bearer renewal through the successor cookie", async () => {
       const cookie = await signIn()
       replacement = "ents_successor"

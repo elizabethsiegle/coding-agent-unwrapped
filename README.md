@@ -25,7 +25,7 @@ successors and later sign-ins, and is isolated per account and profile. Every re
 a live Core ticket for that account, so a later sign-in by the same account within the TTL reuses
 the entry (previously only the creating sign-in could). Non-empty count-only fallbacks (no model)
 are cached for 300s, so an unbound `AI` or a model outage cannot force unbounded upstream reads;
-a later model success overwrites them. KV is eventually consistent, so concurrent first requests
+once they expire, a later model success replaces them. KV is eventually consistent, so concurrent first requests
 can each compute once.
 
 Operator checklist (not performed by this change): staging needs its `AI` binding, declared in
