@@ -83,7 +83,7 @@ export function identity(token: string, context: TicketContext, subject?: string
     !Object.hasOwn(profile.apis, claims.home_jurisdiction)
   )
     throw new Error("Unavailable identity")
-  return { sub: claims.sub, exp: claims.exp!, apiBase: profile.apis[claims.home_jurisdiction] }
+  return { sub: claims.sub, exp: claims.exp!, apiBase: profile.apis[claims.home_jurisdiction]! }
 }
 
 export async function callTicket(

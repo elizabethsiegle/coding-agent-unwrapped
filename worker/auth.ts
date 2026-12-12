@@ -42,9 +42,9 @@ export interface Session {
   /** Epoch ms. Past this an upstream read throws SessionExpired. */
   expiresAt: number
   /** The account's home-region API origin, from the verified token claims. */
-  apiBase?: string
+  apiBase: string
   /** Profile and account. Stable across bearer renewal and later sign-ins; scopes derived caches. */
-  wordsIdentity?: string
+  wordsIdentity: string
 }
 
 interface Discovery {
@@ -56,7 +56,6 @@ interface Discovery {
 export interface AuthEnv {
   [HOSTED_POLICY]: Profile
   [TICKETS]: TicketContext
-  ENTIRE_CLIENT_ID?: string
 }
 
 /* ── PKCE ──────────────────────────────────────────────────────────────────── */
@@ -186,7 +185,7 @@ export async function startLogin(env: AuthEnv, url: URL): Promise<Response> {
   const authorize = new URL(authorization_endpoint)
   authorize.search = new URLSearchParams({
     response_type: "code",
-    client_id: env.ENTIRE_CLIENT_ID!,
+    client_id: env[HOSTED_POLICY].clientId,
     redirect_uri: redirectUri(url),
     scope: SCOPE,
     state,
@@ -232,7 +231,7 @@ export async function completeLogin(env: AuthEnv, url: URL, request: Request): P
       grant_type: "authorization_code",
       code,
       redirect_uri: redirectUri(url),
-      client_id: env.ENTIRE_CLIENT_ID!,
+      client_id: env[HOSTED_POLICY].clientId,
       code_verifier: codeVerifier,
     }),
   })
