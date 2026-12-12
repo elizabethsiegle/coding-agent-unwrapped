@@ -44,7 +44,6 @@ export default {
     const auth = {
       SESSIONS: sessions,
       ENTIRE_ISSUER: profile.issuer,
-      ENTIRE_CLIENT_ID: profile.clientId,
       [HOSTED_POLICY]: profile,
       [TICKETS]: tickets,
     }

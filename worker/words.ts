@@ -17,10 +17,8 @@ export async function readWords(
     if (Date.now() >= session.expiresAt) throw new SessionExpired()
   }
   expire()
-  const key =
-    session.wordsIdentity &&
-    `words:v1:${UNWRAPPED_YEAR}:${await fingerprint(session.wordsIdentity)}`
-  const cached = key ? await sessions.get<WordAnalysis>(key, "json") : null
+  const key = `words:v1:${UNWRAPPED_YEAR}:${await fingerprint(session.wordsIdentity)}`
+  const cached = await sessions.get<WordAnalysis>(key, "json")
   expire()
   if (cached) return reply(cached)
   const query = new URLSearchParams({
@@ -33,7 +31,7 @@ export async function readWords(
     const rows = (body as { sessions?: unknown } | null)?.sessions
     const result = await analyzeWords(sessionExcerpts(rows, UNWRAPPED_YEAR), workersAiInfer(ai))
     expire()
-    if (key && (result.model || !result.words.length))
+    if (result.model || !result.words.length)
       await sessions.put(key, JSON.stringify(result), { expirationTtl: 86400 })
     return result
   })

@@ -40,9 +40,9 @@ export interface Session {
   /** Epoch ms. Past this the access token is refreshed before the next upstream read. */
   expiresAt: number
   /** The account's home-region API origin, from the verified token claims. */
-  apiBase?: string
+  apiBase: string
   /** Profile, account and ticket id. Stable across bearer renewal; scopes derived caches. */
-  wordsIdentity?: string
+  wordsIdentity: string
 }
 
 interface FlowState {
@@ -64,7 +64,6 @@ export interface AuthEnv {
   [HOSTED_POLICY]: Profile
   [TICKETS]: TicketContext
   ENTIRE_ISSUER?: string
-  ENTIRE_CLIENT_ID?: string
 }
 
 export function issuerOf(env: AuthEnv): string {
@@ -192,7 +191,7 @@ export async function startLogin(env: AuthEnv, url: URL): Promise<Response> {
   const authorize = new URL(authorization_endpoint)
   authorize.search = new URLSearchParams({
     response_type: "code",
-    client_id: env.ENTIRE_CLIENT_ID!,
+    client_id: env[HOSTED_POLICY].clientId,
     redirect_uri: redirectUri(url),
     scope: SCOPE,
     state,
@@ -240,7 +239,7 @@ export async function completeLogin(env: AuthEnv, url: URL, request: Request): P
       grant_type: "authorization_code",
       code,
       redirect_uri: redirectUri(url),
-      client_id: env.ENTIRE_CLIENT_ID!,
+      client_id: env[HOSTED_POLICY].clientId,
       code_verifier: flow.codeVerifier,
     }),
   })

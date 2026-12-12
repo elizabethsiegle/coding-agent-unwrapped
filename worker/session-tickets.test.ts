@@ -1567,7 +1567,13 @@ describe("hosted recap", () => {
     })
 
     it("expires before any upstream call when the session is already past expiry", async () => {
-      const session = { accessToken: "t", handle: "alice", expiresAt: Date.now() - 1 }
+      const session = {
+        accessToken: "t",
+        handle: "alice",
+        expiresAt: Date.now() - 1,
+        apiBase: active.origin,
+        wordsIdentity: "id",
+      }
       const params = new URL(active.origin + route.path).searchParams
       await expect(
         readData(route.path.split("?")[0] as "/api/recap", params, session),
