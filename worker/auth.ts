@@ -63,7 +63,6 @@ export interface AuthEnv {
   SESSIONS: KVNamespace
   [HOSTED_POLICY]: Profile
   [TICKETS]: TicketContext
-  ENTIRE_ISSUER?: string
 }
 
 export function issuerOf(env: AuthEnv): string {

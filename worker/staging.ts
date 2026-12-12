@@ -43,7 +43,6 @@ export default {
     if (!tickets) return me ? signedOut() : reply({ error: "unavailable" }, 403)
     const auth = {
       SESSIONS: sessions,
-      ENTIRE_ISSUER: profile.issuer,
       [HOSTED_POLICY]: profile,
       [TICKETS]: tickets,
     }
