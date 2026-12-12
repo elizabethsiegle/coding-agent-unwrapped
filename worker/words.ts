@@ -8,6 +8,9 @@ import { analyzeWords, sessionExcerpts, workersAiInfer } from "./wordAnalysis"
 const reply = (body: unknown) =>
   Response.json(body, { status: 200, headers: { "cache-control": "private, no-store" } })
 
+const ANALYSIS_TTL_SECONDS = 86400
+const FALLBACK_TTL_SECONDS = 300
+
 export async function readWords(
   session: Session,
   sessions: KVNamespace,
@@ -35,7 +38,8 @@ export async function readWords(
     expire()
     if (key) {
       const fallback = !result.model && result.words.length > 0
-      await sessions.put(key, JSON.stringify(result), { expirationTtl: fallback ? 300 : 86400 })
+      const expirationTtl = fallback ? FALLBACK_TTL_SECONDS : ANALYSIS_TTL_SECONDS
+      await sessions.put(key, JSON.stringify(result), { expirationTtl })
     }
     return result
   })

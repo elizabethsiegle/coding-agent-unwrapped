@@ -64,7 +64,6 @@ async function serve(
   if (!tickets && path === "/auth/logout") return unconfirmedLogout()
   if (!tickets) return me ? signedOut() : reply({ error: "unavailable" }, 403)
   const auth = {
-    ENTIRE_ISSUER: profile.issuer,
     ENTIRE_CLIENT_ID: profile.clientId,
     [HOSTED_POLICY]: profile,
     [TICKETS]: tickets,

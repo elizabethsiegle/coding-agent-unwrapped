@@ -810,6 +810,19 @@ describe("stateless sign-in start", () => {
     await begin()
     expect(discoveries()).toBe(2)
   })
+  it("memoizes a failed refetch after a success has expired", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    await begin()
+    vi.setSystemTime(Date.now() + 601_000)
+    network.mockImplementationOnce(async () => new Response(null, { status: 503 }))
+    expect((await begin()).status).toBe(502)
+    vi.setSystemTime(Date.now() + 9_000)
+    expect((await begin()).status).toBe(502)
+    expect(discoveries()).toBe(2)
+    vi.setSystemTime(Date.now() + 2_000)
+    expect((await begin()).status).toBe(302)
+    expect(discoveries()).toBe(3)
+  })
   it.each([
     [
       "an upstream failure",
@@ -914,6 +927,22 @@ describe("callback flow cookie", () => {
       expect(exchanges()).toBe(0)
     },
   )
+  it.each([
+    [
+      "a foreign host",
+      () => request("/auth/callback?code=x&state=s", "", "https://evil.example"),
+      {},
+    ],
+    [
+      "a disabled deployment",
+      () => request("/auth/callback?code=x&state=s"),
+      { STAGING_ENABLED: "false" },
+    ],
+  ])("leaves the flow cookie alone on a callback to %s", async (_name, build, overrides) => {
+    const res = await worker.fetch(build(), env(overrides))
+    expect(res.status).toBe(403)
+    expect(res.headers.getSetCookie()).toEqual([])
+  })
   it("leaves the flow cookie alone on other denied routes", async () => {
     const { flow } = await begin()
     const res = await worker.fetch(request("/auth/login?next=/", flow), env())
@@ -1375,6 +1404,7 @@ describe("hosted words", () => {
       const res = await call(cookie)
       expect(await res.json()).toMatchObject({ sessions: 0, words: [], model: null })
       expect(wordPuts()).toHaveLength(1)
+      expect(wordPuts()[0]![2]).toEqual({ expirationTtl: 86400 })
     })
     it("serves a cached result without reading upstream or AI", async () => {
       const cookie = await signIn()

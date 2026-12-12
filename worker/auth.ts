@@ -39,7 +39,7 @@ export interface Session {
   accessToken: string
   handle: string
   displayName?: string
-  /** Epoch ms. Past this the access token is refreshed before the next upstream read. */
+  /** Epoch ms. Past this an upstream read throws SessionExpired. */
   expiresAt: number
   /** The account's home-region API origin, from the verified token claims. */
   apiBase?: string
@@ -56,12 +56,7 @@ interface Discovery {
 export interface AuthEnv {
   [HOSTED_POLICY]: Profile
   [TICKETS]: TicketContext
-  ENTIRE_ISSUER?: string
   ENTIRE_CLIENT_ID?: string
-}
-
-export function issuerOf(env: AuthEnv): string {
-  return env[HOSTED_POLICY].issuer
 }
 
 /* ── PKCE ──────────────────────────────────────────────────────────────────── */
@@ -301,7 +296,7 @@ async function fetchHandle(
 
 async function fetchDisplayName(env: AuthEnv, accessToken: string): Promise<string | undefined> {
   try {
-    const res = await fetch(`${issuerOf(env)}/api/v1/me`, {
+    const res = await fetch(`${env[HOSTED_POLICY].issuer}/api/v1/me`, {
       redirect: "manual",
       signal: AbortSignal.timeout(2000),
       headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
