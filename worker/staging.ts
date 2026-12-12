@@ -14,21 +14,29 @@ const signedOut = () => reply({ handle: null, mode: null, signInAvailable: false
 
 export default {
   async fetch(request: Request, env: HostedEnv): Promise<Response> {
-    const url = new URL(request.url)
-    if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/auth/"))
+    const { pathname } = new URL(request.url)
+    if (!pathname.startsWith("/api/") && !pathname.startsWith("/auth/"))
       return env.ASSETS.fetch(request)
-    const me = url.pathname === "/api/me" && request.method === "GET" && !url.search
-    const resolved = resolveProfile(env)
-    if (!resolved) return me ? signedOut() : reply({ error: "unavailable" }, 403)
-    if (url.origin !== resolved.profile.origin) return reply({ error: "unavailable" }, 403)
-    const response = await serve(request, env, url, me, resolved)
-    if (url.pathname !== "/auth/callback") return response
-    // On the profile's own origin every callback outcome, denials and thrown failures
-    // included, ends the sign-in flow. Disabled or foreign-host responses stay inert.
+    const response = await handle(request, env)
     const headers = new Headers(response.headers)
-    headers.append("set-cookie", clearFlow)
+    headers.set("x-content-type-options", "nosniff")
     return new Response(response.body, { status: response.status, headers })
   },
+}
+
+async function handle(request: Request, env: HostedEnv): Promise<Response> {
+  const url = new URL(request.url)
+  const me = url.pathname === "/api/me" && request.method === "GET" && !url.search
+  const resolved = resolveProfile(env)
+  if (!resolved) return me ? signedOut() : reply({ error: "unavailable" }, 403)
+  if (url.origin !== resolved.profile.origin) return reply({ error: "unavailable" }, 403)
+  const response = await serve(request, env, url, me, resolved)
+  if (url.pathname !== "/auth/callback") return response
+  // On the profile's own origin every callback outcome, denials and thrown failures
+  // included, ends the sign-in flow. Disabled or foreign-host responses stay inert.
+  const headers = new Headers(response.headers)
+  headers.append("set-cookie", clearFlow)
+  return new Response(response.body, { status: response.status, headers })
 }
 
 async function serve(

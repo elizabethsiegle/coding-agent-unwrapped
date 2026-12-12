@@ -10,7 +10,8 @@ two private aggregate reads, `GET /api/recap` (2026 year or calendar months) and
 `GET /api/activity` (hourly), can be enabled. Those reads serve the signed-in account only:
 the request-local session calls its own home-region API, only projected minimal aggregates
 return, responses are private/no-store, and anything unexpected fails closed. Sessions and
-trails remain denied.
+trails remain denied. Every Worker-served `/api/*` and `/auth/*` response carries
+`X-Content-Type-Options: nosniff`; asset responses are passed through untouched.
 
 `POST /api/words` is also admitted: exact profile Origin, no query string, signed-in Core-ticket
 session only (401 otherwise; GET, queries and other origins get 403). It reads only that

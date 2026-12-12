@@ -2181,3 +2181,119 @@ it.each(["Core failure", "successor encryption"])(
     expect(res.headers.get("set-cookie")).toContain("Max-Age=0")
   },
 )
+
+describe("nosniff", () => {
+  const SESSIONS = "/api/v1/me/sessions"
+  const RECAP = "/api/recap?since=2026-01-01T00%3A00%3A00.000Z&until=2027-01-01T00%3A00%3A00.000Z"
+  const ACTIVITY_PATH =
+    "/api/activity?timeframe=last-3-months&timezone=Australia%2FSydney&limit=500"
+  const recapBody = {
+    since: "2026-01-01T00:00:00.000Z",
+    until: "2027-01-01T00:00:00.000Z",
+    updated_at: "2026-06-01T00:00:00.000Z",
+    summary: { me: { sessions: 3, checkpoints: 4, tokens: 5 }, repoCount: 2, activeDays: 1 },
+    agents: null,
+    daily: [],
+  }
+  const activityBody = { stats: { continuity_hours: 12 }, hourly_contributions: [] }
+  let upstream: () => Response
+  beforeEach(() => {
+    upstream = () => json({ sessions: [], user: { id: "u1" } })
+    const rest = network.getMockImplementation() as typeof fetch
+    network.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes("/api/v1/me/recap")) return json(recapBody)
+      if (url.includes("/api/v1/me/activity")) return json(activityBody)
+      if (url.includes(SESSIONS)) return upstream()
+      return rest(input, init)
+    })
+  })
+  const signedIn = async () => (await login()).cookie
+  const cases: [string, number, () => Promise<Response>][] = [
+    ["/api/me signed out", 200, async () => worker.fetch(request(ME), env())],
+    ["/api/me signed in", 200, async () => worker.fetch(request(ME, await signedIn()), env())],
+    ["/api/recap 200", 200, async () => worker.fetch(request(RECAP, await signedIn()), env())],
+    [
+      "/api/activity 200",
+      200,
+      async () => worker.fetch(request(ACTIVITY_PATH, await signedIn()), env()),
+    ],
+    [
+      "POST /api/words 200",
+      200,
+      async () => worker.fetch(request("/api/words", await signedIn(), HOST, "POST"), env()),
+    ],
+    ["/auth/login 302", 302, async () => worker.fetch(request("/auth/login"), env())],
+    ["/auth/callback success 302", 302, async () => (await login()).finish],
+    [
+      "/auth/callback provider error 302",
+      302,
+      async () => {
+        const { state, flow } = await begin()
+        return callback(state, flow, "error=access_denied&state=")
+      },
+    ],
+    [
+      "/auth/callback denial 403",
+      403,
+      async () => worker.fetch(request("/auth/callback?x=1"), env()),
+    ],
+    [
+      "POST /auth/logout success 302",
+      302,
+      async () => worker.fetch(request("/auth/logout", await signedIn(), HOST, "POST"), env()),
+    ],
+    [
+      "POST /auth/logout unconfirmed 502",
+      502,
+      async () =>
+        worker.fetch(
+          request("/auth/logout", "", HOST, "POST"),
+          env({ STAGING_COOKIE_KEY: undefined }),
+        ),
+    ],
+    ["/api/recap 401", 401, async () => worker.fetch(request(RECAP), env())],
+    [
+      "/api/recap thrown 502",
+      502,
+      async () => {
+        const cookie = await signedIn()
+        network.mockImplementationOnce(async () => {
+          throw new Error("upstream down")
+        })
+        return worker.fetch(request(RECAP, cookie), env())
+      },
+    ],
+    ["unknown /api path 403", 403, async () => worker.fetch(request("/api/nope"), env())],
+    [
+      "disabled deployment 403",
+      403,
+      async () => worker.fetch(request("/auth/login"), env({ STAGING_ENABLED: "false" })),
+    ],
+    [
+      "disabled deployment /api/me",
+      200,
+      async () => worker.fetch(request(ME), env({ STAGING_ENABLED: "false" })),
+    ],
+    [
+      "wrong host 403",
+      403,
+      async () => worker.fetch(request("/api/me", "", "https://evil.example"), env()),
+    ],
+  ]
+  it.each(cases)("sets nosniff on %s", async (_name, status, run) => {
+    const res = await run()
+    expect(res.status).toBe(status)
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff")
+  })
+
+  it("leaves asset passthrough responses untouched", async () => {
+    const asset = new Response("static", { headers: { "content-type": "text/html" } })
+    const res = await worker.fetch(
+      request("/", "", HOST),
+      env({ ASSETS: { fetch: async () => asset } }),
+    )
+    expect(res).toBe(asset)
+    expect(res.headers.has("x-content-type-options")).toBe(false)
+  })
+})
