@@ -773,14 +773,19 @@ const callback = (state: string, cookie: string, query = "code=provider-code&sta
   worker.fetch(request(`/auth/callback?${query}${state}`, cookie), env())
 describe("stateless sign-in start", () => {
   it("costs no KV and one discovery fetch for a burst of anonymous starts", async () => {
-    const starts = await Promise.all(Array.from({ length: 50 }, begin))
-    starts.push(await begin())
+    const starts = [await begin()]
+    starts.push(...(await Promise.all(Array.from({ length: 50 }, begin))))
     expect(starts.map(({ status }) => status)).toEqual(Array(51).fill(302))
     expect(starts.every(({ flow }) => flow.startsWith("__Host-uw_flow=ey"))).toBe(true)
     expect(new Set(starts.map(({ flow }) => flow)).size).toBe(51)
     expect(kv.put).not.toHaveBeenCalled()
     expect(kv.get).not.toHaveBeenCalled()
     expect(discoveries()).toBe(1)
+  })
+  // A promise created by one request must not be awaited by another under workerd.
+  it("shares no in-flight discovery between concurrent starts", async () => {
+    await Promise.all([begin(), begin()])
+    expect(discoveries()).toBe(2)
   })
   it("refetches discovery once after ten minutes", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })

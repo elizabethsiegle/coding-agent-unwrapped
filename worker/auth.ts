@@ -106,21 +106,26 @@ async function fetchDiscovery(issuer: string): Promise<Discovery> {
 }
 
 /**
- * Per isolate, so anonymous sign-in starts cost at most one upstream fetch per isolate per TTL.
- * Concurrent callers share the in-flight fetch; failures expire quickly so an outage heals.
+ * Per isolate, so anonymous sign-in starts cost at most one upstream fetch per isolate per TTL
+ * once a fetch settles. Only settled values are kept: workerd forbids one request awaiting
+ * another's in-flight I/O. A failure is remembered briefly so callers fail fast until it heals.
  */
-const discoveries = new Map<string, { value: Promise<Discovery>; expires: number }>()
+const discoveries = new Map<string, { value: Discovery | null; expires: number }>()
 
-function discover(hosted: Profile): Promise<Discovery> {
+async function discover(hosted: Profile): Promise<Discovery> {
   const cached = discoveries.get(hosted.issuer)
-  if (cached && Date.now() < cached.expires) return cached.value
-  const entry = { value: fetchDiscovery(hosted.issuer), expires: Infinity }
-  discoveries.set(hosted.issuer, entry)
-  entry.value.then(
-    () => (entry.expires = Date.now() + DISCOVERY_TTL_MS),
-    () => (entry.expires = Date.now() + DISCOVERY_FAILURE_TTL_MS),
-  )
-  return entry.value
+  if (cached && Date.now() < cached.expires) {
+    if (cached.value) return cached.value
+    throw new Error("Discovery unavailable")
+  }
+  try {
+    const value = await fetchDiscovery(hosted.issuer)
+    discoveries.set(hosted.issuer, { value, expires: Date.now() + DISCOVERY_TTL_MS })
+    return value
+  } catch (error) {
+    discoveries.set(hosted.issuer, { value: null, expires: Date.now() + DISCOVERY_FAILURE_TTL_MS })
+    throw error
+  }
 }
 
 /* ── Cookies ───────────────────────────────────────────────────────────────── */

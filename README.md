@@ -32,8 +32,10 @@ cards, and confirm Words makes no request until **Analyze my words** is pressed.
 KV holds no sign-in state, only the Words cache. The PKCE verifier and `state` ride in a sealed,
 host-only `__Host-uw_flow` cookie for at most 300s, and the callback clears it on every outcome.
 Discovery is cached per isolate (10 min, failures 10 s), so anonymous starts cost at most one
-upstream fetch per isolate per TTL; that bound is per isolate, not global. Account credentials
-stay request-local; a host-only HttpOnly/Secure/SameSite=Lax JWE seals the Core ticket with an immutable <=2h cap.
+upstream fetch per isolate per TTL once a fetch settles; starts racing the first fetch each
+fetch once. That bound is per isolate and per settled-fetch window, not global. Account
+credentials stay request-local; a host-only HttpOnly/Secure/SameSite=Lax JWE seals the Core
+ticket with an immutable <=2h cap.
 Logout confirms Core revocation or reports local-only sign-out; issued bearers remain broad.
 Operators must supply, per environment, `STAGING_ASSERTION_KEY`/`STAGING_ASSERTION_ALG`/
 `STAGING_COOKIE_KEY` or `PRODUCTION_ASSERTION_KEY`/`PRODUCTION_ASSERTION_ALG`/`PRODUCTION_COOKIE_KEY`
