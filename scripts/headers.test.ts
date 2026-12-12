@@ -4,70 +4,40 @@ import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 
 const source = readFileSync(resolve("public/_headers"), "utf8")
+const csp = source.match(/^\s*Content-Security-Policy:\s*(.*)$/im)?.[1] ?? ""
 
-function parseRules(text: string) {
-  const rules = new Map<string, Map<string, string>>()
-  let current: Map<string, string> | undefined
-  for (const raw of text.split("\n")) {
-    const line = raw.trim()
-    if (!line || line.startsWith("#")) continue
-    if (!/^\s/.test(raw)) {
-      current = new Map()
-      rules.set(line, current)
-      continue
-    }
-    const colon = line.indexOf(":")
-    current?.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim())
-  }
-  return rules
-}
-
-function directives(csp: string) {
-  return new Map(
-    csp.split(";").map((part) => {
-      const [name, ...sources] = part.trim().split(/\s+/)
-      return [name, sources] as const
-    }),
-  )
+function directive(name: string) {
+  const part = csp.split(";").find((p) => p.trim().split(/\s+/)[0] === name)
+  return part?.trim().split(/\s+/).slice(1)
 }
 
 describe("public/_headers", () => {
-  const rules = parseRules(source)
-  const all = rules.get("/*")
-  const csp = directives(all?.get("content-security-policy") ?? "")
-
-  it("applies a single rule to every path", () => {
-    expect([...rules.keys()]).toEqual(["/*"])
+  it("has a single /* rule", () => {
+    expect(source.match(/^\S.*$/gm)).toEqual(["/*"])
   })
 
-  it("denies everything by default and blocks framing, plugins and base rewrites", () => {
-    expect(csp.get("default-src")).toEqual(["'none'"])
-    expect(csp.get("frame-ancestors")).toEqual(["'none'"])
-    expect(csp.get("object-src")).toEqual(["'none'"])
-    expect(csp.get("base-uri")).toEqual(["'none'"])
+  it.each(["default-src", "frame-ancestors", "object-src", "base-uri"])("%s is 'none'", (name) => {
+    expect(directive(name)).toEqual(["'none'"])
   })
 
-  it("only runs same-origin scripts", () => {
-    expect(csp.get("script-src")).toEqual(["'self'"])
+  it.each([
+    ["script-src", ["'self'"]],
+    ["connect-src", ["'self'"]],
+    ["form-action", ["'self'"]],
+    ["style-src", ["'self'", "https://fonts.googleapis.com"]],
+    ["font-src", ["https://fonts.gstatic.com"]],
+    ["img-src", ["'self'", "data:", "blob:"]],
+  ])("%s is pinned", (name, sources) => {
+    expect(directive(name)).toEqual(sources)
   })
 
-  it("allows Google Fonts styles and font files only from their hosts", () => {
-    expect(csp.get("style-src")).toContain("https://fonts.googleapis.com")
-    expect(csp.get("font-src")).toEqual(["https://fonts.gstatic.com"])
-  })
-
-  it("allows data and blob images for the share card", () => {
-    expect(csp.get("img-src")).toEqual(expect.arrayContaining(["data:", "blob:"]))
-  })
-
-  it("has no wildcard sources, unsafe-eval, or script unsafe-inline", () => {
-    const sources = [...csp.values()].flat()
-    expect(sources).not.toContain("*")
-    expect(sources).not.toContain("'unsafe-eval'")
-    expect(csp.get("script-src")).not.toContain("'unsafe-inline'")
+  it("has no wildcard, unsafe- or bare scheme sources", () => {
+    expect(csp).not.toMatch(/\*|unsafe-/)
+    const schemes = csp.match(/\b[a-z]+:(?!\/\/)/g) ?? []
+    expect(schemes.filter((s) => s !== "data:" && s !== "blob:")).toEqual([])
   })
 
   it("disables content type sniffing", () => {
-    expect(all?.get("x-content-type-options")).toBe("nosniff")
+    expect(source).toMatch(/^\s+X-Content-Type-Options:\s*nosniff$/im)
   })
 })
