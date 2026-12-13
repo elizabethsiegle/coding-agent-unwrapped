@@ -136,9 +136,9 @@ describe("committed overlays resolve to the recorded live settings", () => {
     "%s overlay vars carry no secret names or operator-owned algorithm",
     (env) => {
       const { vars = {} } = JSON.parse(readFileSync(overlayPath(env), "utf8"))
-      expect(Object.keys(vars).filter((name) => /(KEY|SECRET|TOKEN|PASSWORD)/i.test(name))).toEqual(
-        [],
-      )
+      const names = Object.keys(vars)
+      expect(names.filter((name) => /(KEY|SECRET|TOKEN|PASSWORD)/i.test(name))).toEqual([])
+      expect(names.filter((name) => name.endsWith("_ASSERTION_ALG"))).toEqual([])
     },
   )
 })

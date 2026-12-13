@@ -27,11 +27,11 @@ model outage cannot force unbounded upstream reads; once they expire, a later mo
 replaces them. KV is eventually consistent: concurrent first requests may each compute once.
 
 Operator checklist (not performed by this change): staging needs its `AI` binding, declared in
-`wrangler.jsonc` under `env.staging`. The committed `wrangler.jsonc` ships production with no AI binding
-and disabled as a safe default; historically, Workers AI activation and `PRODUCTION_ENABLED` needed
-separate approval, and that approval has since been given. Current state: live production is
-operator-enabled, and `.depot/deploy/production.json` records that live state. The original change
-deployed nothing and provisioned no keys, registration or infrastructure. Staging smoke test: sign in, see the ten
+`wrangler.jsonc` under `env.staging`. Production's committed default is off and unbound: `wrangler.jsonc` and `worker/config.test.ts`
+declare no AI, no KV and `PRODUCTION_ENABLED=false`. Deploys apply `.depot/deploy/<env>.json` on top
+of that, and `.depot/deploy/production.json` records live production: enabled, with the AI binding
+and the KV namespace. Production deploys are manual and gated by required reviewers.
+Staging smoke test: sign in, see the ten
 cards, and confirm Words makes no request until **Analyze my words** is pressed.
 KV holds no sign-in state, only the Words cache. The PKCE verifier and `state` ride in a sealed,
 host-only `__Host-uw_flow` cookie for at most 300s, and the callback clears it on every outcome.
@@ -50,11 +50,9 @@ or other value, a key of the other kind, RSA-2048, EC or a public-only key disab
 Core must hold the matching public key for this client. Core's main branch at 6a0ac49
 registers assertion keys only as Ed25519 (what is deployed is confirmed in step 1 below), so
 RS256 is forward preparation until ENT-4497 is deployed. Production selection is operator-owned; `wrangler.jsonc` sets neither key nor algorithm.
-Historical: provisioning and enablement were once future work. Current: production is
-provisioned and enabled by an operator, with AI, KV and a custom domain applied outside
-`wrangler.jsonc`; the overlay in `.depot/deploy/production.json` keeps AI, KV and
-`PRODUCTION_ENABLED` across pipeline deploys. The committed `wrangler.jsonc` and
-`worker/config.test.ts` still pin the disabled, unbound default.
+Production is provisioned and enabled by an operator, with AI, KV and a custom domain applied
+outside `wrangler.jsonc`; the overlay in `.depot/deploy/production.json` keeps AI, KV and
+`PRODUCTION_ENABLED` across pipeline deploys.
 
 ### Operator rotation
 
