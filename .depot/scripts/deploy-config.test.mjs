@@ -60,6 +60,10 @@ describe("applyOverlay", () => {
     expect(() => applyOverlay(rawConfig(), "preview", {})).toThrow(/unknown env "preview"/)
   })
 
+  it("treats inherited object keys as unknown envs", () => {
+    expect(() => applyOverlay(rawConfig(), "constructor", {})).toThrow(/unknown env "constructor"/)
+  })
+
   it("throws when the overlay kv id disagrees with the config", () => {
     const raw = rawConfig()
     raw.env.staging.kv_namespaces = [{ binding: "SESSIONS", id: "abc" }]

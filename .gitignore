@@ -8,3 +8,4 @@ dist/
 # ...but the empty template is the thing that tells you which keys to fill in.
 !.dev.vars.example
 /wrangler.deploy.json
+.deploy-config-test-*.json

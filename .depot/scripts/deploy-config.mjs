@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { experimental_readRawConfig } from "wrangler"
 
@@ -30,8 +30,9 @@ function mergeKvNamespaces(envName, existing = [], overlayEntries) {
 
 export function applyOverlay(rawConfig, envName, overlay) {
   const config = structuredClone(rawConfig)
-  const target = config.env?.[envName]
-  if (!target) throw new Error(`unknown env "${envName}": no env.${envName} block in the config`)
+  if (!Object.hasOwn(config.env ?? {}, envName))
+    throw new Error(`unknown env "${envName}": no env.${envName} block in the config`)
+  const target = config.env[envName]
 
   for (const key of Object.keys(overlay)) {
     if (!OVERLAY_KEYS.includes(key)) {
@@ -48,13 +49,14 @@ export function applyOverlay(rawConfig, envName, overlay) {
 }
 
 function main() {
-  const [envName, out = "wrangler.deploy.json"] = process.argv.slice(2)
+  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
+  const [envName, outArg] = process.argv.slice(2)
+  const out = outArg ?? join(repoRoot, "wrangler.deploy.json")
   if (envName !== "staging" && envName !== "production") {
     console.error("usage: node .depot/scripts/deploy-config.mjs <staging|production> [out]")
     process.exit(2)
   }
 
-  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
   const { rawConfig } = experimental_readRawConfig({ config: join(repoRoot, "wrangler.jsonc") })
   const overlay = JSON.parse(
     readFileSync(join(repoRoot, ".depot", "deploy", `${envName}.json`), "utf8"),
@@ -63,4 +65,4 @@ function main() {
   console.log(`Wrote ${out} for ${envName}`)
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
