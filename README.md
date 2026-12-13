@@ -27,9 +27,11 @@ model outage cannot force unbounded upstream reads; once they expire, a later mo
 replaces them. KV is eventually consistent: concurrent first requests may each compute once.
 
 Operator checklist (not performed by this change): staging needs its `AI` binding, declared in
-`wrangler.jsonc` under `env.staging`. Production has no AI binding and stays disabled; Workers
-AI activation and `PRODUCTION_ENABLED` need separate approval. This change deploys nothing and
-provisions no keys, registration or infrastructure. Staging smoke test: sign in, see the ten
+`wrangler.jsonc` under `env.staging`. The committed `wrangler.jsonc` ships production with no AI binding
+and disabled as a safe default; historically, Workers AI activation and `PRODUCTION_ENABLED` needed
+separate approval, and that approval has since been given. Current state: live production is
+operator-enabled, and `.depot/deploy/production.json` records that live state. The original change
+deployed nothing and provisioned no keys, registration or infrastructure. Staging smoke test: sign in, see the ten
 cards, and confirm Words makes no request until **Analyze my words** is pressed.
 KV holds no sign-in state, only the Words cache. The PKCE verifier and `state` ride in a sealed,
 host-only `__Host-uw_flow` cookie for at most 300s, and the callback clears it on every outcome.
@@ -48,25 +50,28 @@ or other value, a key of the other kind, RSA-2048, EC or a public-only key disab
 Core must hold the matching public key for this client. Core's main branch at 6a0ac49
 registers assertion keys only as Ed25519 (what is deployed is confirmed in step 1 below), so
 RS256 is forward preparation until ENT-4497 is deployed. Production selection is operator-owned; `wrangler.jsonc` sets neither key nor algorithm.
-Provisioning and enablement are future work.
-Production remains disabled, unbound and unrouted; this change provisions nothing.
+Historical: provisioning and enablement were once future work. Current: production is
+provisioned and enabled by an operator, with AI, KV and a custom domain applied outside
+`wrangler.jsonc`; the overlay in `.depot/deploy/production.json` keeps AI, KV and
+`PRODUCTION_ENABLED` across pipeline deploys. The committed `wrangler.jsonc` and
+`worker/config.test.ts` still pin the disabled, unbound default.
 
 ### Operator rotation
 
 1. Confirm Core accepts the target algorithm for this client.
 2. Register the new public key for the same client id alongside the old one.
-3. Change `*_ASSERTION_KEY` and `*_ASSERTION_ALG` in a single deployment. The pipeline pins
-   `*_ASSERTION_ALG` in `.depot/deploy/<env>.json` and redeploys it, so edit the algorithm there in
-   the same Change and set the new key secret right before that deploy runs; a push to `main` that
-   still carries the old value reverts it. Applying them one at
-   a time pairs the new key with the old algorithm for a while, which denies sign-in and reads;
-   logouts in that window only clear the cookie locally without revoking at Core, so tickets
-   stay valid up to their 2h cap. Keep `*_COOKIE_KEY` unchanged.
+3. Change `*_ASSERTION_KEY` and `*_ASSERTION_ALG` back to back, key first when the new
+   algorithm differs. The pipeline never sets or overrides `*_ASSERTION_ALG` (deploys use
+   `--keep-vars`), so both are operator-owned. `wrangler secret put` and a dashboard var edit each
+   publish a new Worker version immediately, so there is a brief window where the new key runs with
+   the old algorithm (or the reverse): it denies sign-in and reads, and logouts in that window only
+   clear the cookie locally without revoking at Core, so tickets stay valid up to their 2h cap.
+   Keep the window short and do not merge a deploy in the middle of it. Keep `*_COOKIE_KEY`
+   unchanged.
 4. Verify `/api/me` for an existing session, then a new sign-in.
 5. Only then remove the old public key.
 
-Rollback: restore the old key and algorithm in a single deployment, for the same reason as
-step 3. This works only while the old public key
+Rollback: restore the old key and algorithm back to back, with the same window as step 3. This works only while the old public key
 is still registered, that is, before step 5 (removing it) has run.
 
 Assumptions not verified against live Core: the same client keeps working, overlapping public
@@ -214,7 +219,8 @@ Pipelines live in `.depot/workflows` and run on Depot CI.
   depot ci dispatch --org v5szw4pmtl --repo et/trails-showcase/coding-agent-unwrapped --workflow deploy-production.yml --ref main
   ```
 
-Deploys run `wrangler deploy --config wrangler.deploy.json --env <env>`. The generated
+Deploys run `wrangler deploy --config wrangler.deploy.json --env <env> --keep-vars`, so vars set in
+the dashboard and absent from the config (`*_ASSERTION_ALG`) survive; config vars still win. The generated
 `wrangler.deploy.json` (gitignored) is `wrangler.jsonc` plus the overlay in
 `.depot/deploy/<env>.json`, which holds the live settings `wrangler.jsonc` leaves off: plain vars,
 the KV namespace id and the AI binding. When a live setting changes, edit the overlay in the

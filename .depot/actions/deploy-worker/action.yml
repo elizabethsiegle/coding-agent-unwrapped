@@ -29,5 +29,5 @@ runs:
         set -euo pipefail
         commit_title=$(git log --format=%s -n 1 "$COMMIT_SHA")
         node .depot/scripts/deploy-config.mjs "$ENVIRONMENT"
-        npx wrangler deploy --config wrangler.deploy.json --env "$ENVIRONMENT" \
+        npx wrangler deploy --config wrangler.deploy.json --env "$ENVIRONMENT" --keep-vars \
           --message "${commit_title} · ${COMMIT_SHA:0:7} · Depot run ${RUN_ID}"

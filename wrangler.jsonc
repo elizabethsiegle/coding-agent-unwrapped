@@ -40,7 +40,8 @@
         "STAGING_ENABLED": "false",
       },
     },
-    // Off and inoperative: no KV, no AI and no route until an operator provisions them.
+    // Safe default: off, no KV, no AI and no route. Live production is operator-enabled; the
+    // pipeline overlay .depot/deploy/production.json records that state.
     "production": {
       "name": "coding-agent-unwrapped-production",
       "main": "worker/staging.ts",

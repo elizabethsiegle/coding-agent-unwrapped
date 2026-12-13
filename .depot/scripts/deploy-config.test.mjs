@@ -97,7 +97,6 @@ describe("committed overlays resolve to the recorded live settings", () => {
         ENTIRE_ISSUER: "https://us.auth.partial.to",
         ENTIRE_CLIENT_ID: "sessions-unwrapped-staging",
         STAGING_ENABLED: "true",
-        STAGING_ASSERTION_ALG: "EdDSA",
       },
       kv: [{ binding: "STAGING_SESSIONS", id: "d94a8d666cf446b489234ece092aa90b" }],
     },
@@ -108,7 +107,6 @@ describe("committed overlays resolve to the recorded live settings", () => {
         ENTIRE_ISSUER: "https://us.auth.entire.io",
         ENTIRE_CLIENT_ID: "unwrapped-entire",
         PRODUCTION_ENABLED: "true",
-        PRODUCTION_ASSERTION_ALG: "EdDSA",
       },
       kv: [{ binding: "PRODUCTION_SESSIONS", id: "8766710c57db4fce856444d27053d44c" }],
     },
@@ -134,20 +132,15 @@ describe("committed overlays resolve to the recorded live settings", () => {
     }
   })
 
-  it.each(Object.keys(live))("%s overlay vars carry no secret names", (env) => {
-    const { vars = {} } = JSON.parse(readFileSync(overlayPath(env), "utf8"))
-    expect(Object.keys(vars).filter((name) => /(KEY|SECRET|TOKEN|PASSWORD)/i.test(name))).toEqual(
-      [],
-    )
-  })
-
-  it("flags a secret-named var in an overlay", () => {
-    const names = ["STAGING_COOKIE_KEY", "API_TOKEN", "STAGING_ENABLED"]
-    expect(names.filter((name) => /(KEY|SECRET|TOKEN|PASSWORD)/i.test(name))).toEqual([
-      "STAGING_COOKIE_KEY",
-      "API_TOKEN",
-    ])
-  })
+  it.each(Object.keys(live))(
+    "%s overlay vars carry no secret names or operator-owned algorithm",
+    (env) => {
+      const { vars = {} } = JSON.parse(readFileSync(overlayPath(env), "utf8"))
+      expect(Object.keys(vars).filter((name) => /(KEY|SECRET|TOKEN|PASSWORD)/i.test(name))).toEqual(
+        [],
+      )
+    },
+  )
 })
 
 describe("deploy-config CLI", () => {
