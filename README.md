@@ -197,6 +197,42 @@ npm run typecheck # app and Worker, separately
 npm run build     # typecheck, then Vite build to dist/
 ```
 
+## Deploys
+
+Pipelines live in `.depot/workflows` and run on Depot CI.
+
+- **CI** runs on every branch push except `main`: typecheck, format check, tests, build, and a
+  credential-free `wrangler deploy --dry-run` for both environments.
+- **Deploy Staging** runs on every push to `main`: the same checks, then a staging deploy.
+- **Deploy Production** is manual and only on `main`, behind the `production` environment's
+  required reviewers:
+
+  ```sh
+  depot ci dispatch --org v5szw4pmtl --repo et/trails-showcase/coding-agent-unwrapped --workflow deploy-production.yml --ref main
+  ```
+
+Deploys run `wrangler deploy --config wrangler.deploy.json --env <env>`. The generated
+`wrangler.deploy.json` (gitignored) is `wrangler.jsonc` plus the overlay in
+`.depot/deploy/<env>.json`, which holds the live settings `wrangler.jsonc` leaves off: plain vars,
+the KV namespace id and the AI binding. When a live setting changes, edit the overlay in the
+same Change; the generator fails on an unknown binding or a conflicting KV id. Secrets
+(`*_ASSERTION_KEY`, `*_COOKIE_KEY`) never go in the overlays: `wrangler deploy` leaves existing
+ones untouched. Preview a config locally with
+`node .depot/scripts/deploy-config.mjs <staging|production>`.
+
+`npm run deploy` deploys the default environment without the overlays. It is not the pipeline.
+
+### One-time provisioning
+
+1. Depot CI enabled for repo `et/trails-showcase/coding-agent-unwrapped` in the Depot org.
+2. AWS IAM role `depot-coding-agent-unwrapped-deploy` in account 934711778961, trusting Depot's
+   OIDC issuer for this repo's `refs/heads/main` only, allowed `secretsmanager:GetSecretValue`
+   on the secret below.
+3. Secrets Manager secret `entire-prod/coding-agent-unwrapped-deploy/cloudflare` =
+   `{"api_token": ..., "account_id": "8b04592ed74a5cce30d355b07276caf3"}`. The token needs
+   Workers Scripts:Edit on that account (Workers KV Storage access is not required to deploy).
+4. Depot CI environments `staging` and `production`, with required reviewers on `production`.
+
 ## What a visitor can see
 
 Their own figures, and nobody else's: checkpoint and session counts, repository count, token

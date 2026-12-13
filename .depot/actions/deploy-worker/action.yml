@@ -1,0 +1,42 @@
+name: Deploy Worker
+description: Build and deploy the Worker to one environment from the generated config
+
+# Shared by the staging and production workflows. Run after checkout and
+# .depot/actions/setup. The build runs before credentials are fetched.
+
+inputs:
+  environment:
+    description: staging or production
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        case "$ENVIRONMENT" in
+          staging | production) ;;
+          *) echo "Unknown environment: $ENVIRONMENT"; exit 1 ;;
+        esac
+
+    - run: npm run build
+      shell: bash
+
+    - uses: ./.depot/actions/cloudflare-credentials
+      with:
+        session-name: deploy-worker-${{ inputs.environment }}
+
+    - name: Deploy Worker
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        COMMIT_SHA: ${{ github.sha }}
+        RUN_ID: ${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        commit_title=$(git log --format=%s -n 1 "$COMMIT_SHA")
+        node .depot/scripts/deploy-config.mjs "$ENVIRONMENT"
+        npx wrangler deploy --config wrangler.deploy.json --env "$ENVIRONMENT" \
+          --message "${commit_title} · ${COMMIT_SHA:0:7} · Depot run ${RUN_ID}"

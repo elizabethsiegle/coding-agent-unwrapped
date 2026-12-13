@@ -1,0 +1,35 @@
+name: Cloudflare credentials
+description: Assume the coding-agent-unwrapped deploy role and export the Cloudflare deploy token
+
+# Reads entire-prod/coding-agent-unwrapped-deploy/cloudflare through the
+# depot-coding-agent-unwrapped-deploy role and exports CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID for later steps.
+#
+# The role trusts refs/heads/main only, so this fails on any other ref. The calling
+# job needs `permissions: id-token: write`.
+
+inputs:
+  session-name:
+    description: Names the calling workflow in CloudTrail; the run id is appended
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: arn:aws:iam::934711778961:role/depot-coding-agent-unwrapped-deploy
+        role-session-name: ${{ inputs.session-name }}-${{ github.run_id }}
+        aws-region: us-east-2
+
+    - shell: bash
+      run: |
+        set -euo pipefail
+        creds=$(aws secretsmanager get-secret-value --secret-id entire-prod/coding-agent-unwrapped-deploy/cloudflare --query SecretString --output text)
+        api_token=$(jq -er .api_token <<<"${creds}")
+        account_id=$(jq -er .account_id <<<"${creds}")
+        echo "::add-mask::${api_token}"
+        {
+          echo "CLOUDFLARE_API_TOKEN=${api_token}"
+          echo "CLOUDFLARE_ACCOUNT_ID=${account_id}"
+        } >> "$GITHUB_ENV"

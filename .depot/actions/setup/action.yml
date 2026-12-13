@@ -1,0 +1,15 @@
+name: Setup
+description: Setup Node.js and install dependencies
+
+# No dependency cache: a job that can assume the deploy role must not restore a
+# cache that branch code could have written.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - run: npm ci
+      shell: bash

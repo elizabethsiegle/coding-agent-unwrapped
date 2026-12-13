@@ -1,0 +1,29 @@
+name: Verify
+description: Typecheck, format check, test, build, and dry-run deploy both environments
+
+# Holds no credentials and runs on branch code, so it must never reference any.
+# Run after checkout and .depot/actions/setup.
+
+runs:
+  using: composite
+  steps:
+    - run: npm run typecheck
+      shell: bash
+
+    - run: npm run format:check
+      shell: bash
+
+    - run: npm test
+      shell: bash
+
+    - run: npm run build
+      shell: bash
+
+    - name: Dry-run deploy
+      shell: bash
+      run: |
+        set -euo pipefail
+        for env in staging production; do
+          node .depot/scripts/deploy-config.mjs "$env"
+          npx wrangler deploy --dry-run --config wrangler.deploy.json --env "$env"
+        done
