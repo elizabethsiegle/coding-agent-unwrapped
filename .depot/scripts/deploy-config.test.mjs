@@ -1,5 +1,7 @@
 // @vitest-environment node
-import { readFileSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -133,5 +135,27 @@ describe("committed overlays resolve to the live Cloudflare state", () => {
 
   it.each(Object.keys(live))("%s overlay carries no secret key names", (env) => {
     expect(readFileSync(overlayPath(env), "utf8")).not.toContain("KEY")
+  })
+})
+
+describe("deploy-config CLI", () => {
+  const script = join(repoRoot, ".depot", "scripts", "deploy-config.mjs")
+
+  it("exits 2 with usage for an unknown environment", () => {
+    const result = spawnSync(process.execPath, [script, "bogus"], { encoding: "utf8" })
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain("usage:")
+  })
+
+  it("writes the merged config to the given path", () => {
+    const dir = mkdtempSync(join(tmpdir(), "deploy-config-"))
+    const out = join(dir, "out.json")
+    try {
+      const result = spawnSync(process.execPath, [script, "staging", out], { encoding: "utf8" })
+      expect(result.status).toBe(0)
+      expect(JSON.parse(readFileSync(out, "utf8")).env.staging.vars.STAGING_ENABLED).toBe("true")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

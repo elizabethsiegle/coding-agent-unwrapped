@@ -2,8 +2,6 @@ name: Deploy Production
 
 # Deploys main to the production Worker. Manual dispatch only, on main, behind the
 # production environment's required reviewers. Never triggers on push.
-#
-# The steps live in .depot/actions/deploy-worker.
 
 on:
   workflow_dispatch:

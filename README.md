@@ -215,7 +215,7 @@ Deploys run `wrangler deploy --config wrangler.deploy.json --env <env>`. The gen
 `wrangler.deploy.json` (gitignored) is `wrangler.jsonc` plus the overlay in
 `.depot/deploy/<env>.json`, which holds the live settings `wrangler.jsonc` leaves off: plain vars,
 the KV namespace id and the AI binding. When a live setting changes, edit the overlay in the
-same Change; the generator fails on an unknown binding or a conflicting KV id. Secrets
+same Change; the generator fails on an unsupported overlay key, an overlay KV entry without binding/id, or a KV id that conflicts with one already in `wrangler.jsonc`. Secrets
 (`*_ASSERTION_KEY`, `*_COOKIE_KEY`) never go in the overlays: `wrangler deploy` leaves existing
 ones untouched. Preview a config locally with
 `node .depot/scripts/deploy-config.mjs <staging|production>`.
