@@ -4,8 +4,6 @@ import { afterEach, expect, it, vi } from "vitest"
 import { resolveTimezone } from "@/data/unwrappedQueries"
 import { App } from "./App"
 
-vi.setConfig({ testTimeout: 20_000 })
-const settle = { timeout: 5000 }
 const MAX_VIEWER_READS = 2
 
 function open(
@@ -62,13 +60,11 @@ it.each([false, true])(
   async (available) => {
     const network = open(null, available)
     if (available)
-      expect(
-        await screen.findByRole("link", { name: "Sign in with Entire" }, settle),
-      ).toHaveAttribute("href", "/auth/login")
-    else
-      expect(
-        await screen.findByText("Browser sign-in is unavailable.", {}, settle),
-      ).toBeInTheDocument()
+      expect(await screen.findByRole("link", { name: "Sign in with Entire" })).toHaveAttribute(
+        "href",
+        "/auth/login",
+      )
+    else expect(await screen.findByText("Browser sign-in is unavailable.")).toBeInTheDocument()
     expect(screen.queryByText(/CLI|entire auth token/i)).not.toBeInTheDocument()
     expect(document.querySelector("input")).toBeNull()
     expect(paths(network)).toEqual([])
@@ -77,7 +73,7 @@ it.each([false, true])(
 )
 it("renders the ten-card deck, one activity read and POST logout", async () => {
   const network = open("ada", true)
-  await screen.findByRole("region", { name: "Skills" }, settle)
+  await screen.findByRole("region", { name: "Skills" })
   expect(
     screen.getAllByRole("region").map((section) => section.getAttribute("aria-label")),
   ).toEqual([
@@ -115,7 +111,7 @@ it("renders the ten-card deck, one activity read and POST logout", async () => {
 
 it("still renders the deck, with unavailable hour states, when the activity read fails", async () => {
   open("ada", true, "visitor", undefined, 500)
-  await screen.findByRole("region", { name: "Skills" }, settle)
+  await screen.findByRole("region", { name: "Skills" })
   expect(screen.getAllByRole("region")).toHaveLength(10)
   expect(screen.getByRole("region", { name: "Rhythm" })).toHaveTextContent("did not load")
   expect(screen.getByRole("region", { name: "Night shift" })).toHaveTextContent("didn't load")
@@ -126,7 +122,7 @@ it.each(["Ada Lovelace", undefined])(
   async (displayName) => {
     const account = "google_generated_123"
     const network = open(account, true, "visitor", displayName)
-    await screen.findByRole("region", { name: "Skills" }, settle)
+    await screen.findByRole("region", { name: "Skills" })
     expect(document.body.textContent).not.toContain(account)
     expect(document.body.textContent).not.toContain("@Ada Lovelace")
     expect(document.title).toBe(
