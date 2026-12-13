@@ -1,0 +1,66 @@
+import { readFileSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { experimental_readRawConfig } from "wrangler"
+
+const OVERLAY_KEYS = ["vars", "ai", "kv_namespaces"]
+
+function mergeKvNamespaces(envName, existing = [], overlayEntries) {
+  const merged = existing.map((entry) => ({ ...entry }))
+  for (const { binding, id } of overlayEntries) {
+    if (!binding || !id) {
+      throw new Error(
+        `overlay kv_namespaces entry for "${binding}" in "${envName}" needs both binding and id`,
+      )
+    }
+    const current = merged.find((entry) => entry.binding === binding)
+    if (!current) {
+      merged.push({ binding, id })
+    } else if (current.id && current.id !== id) {
+      throw new Error(
+        `kv binding ${binding} in "${envName}" already has id ${current.id}; overlay says ${id}`,
+      )
+    } else {
+      current.id = id
+    }
+  }
+  return merged
+}
+
+export function applyOverlay(rawConfig, envName, overlay) {
+  const config = structuredClone(rawConfig)
+  const target = config.env?.[envName]
+  if (!target) throw new Error(`unknown env "${envName}": no env.${envName} block in the config`)
+
+  for (const key of Object.keys(overlay)) {
+    if (!OVERLAY_KEYS.includes(key)) {
+      throw new Error(`unsupported overlay key "${key}" (allowed: ${OVERLAY_KEYS.join(", ")})`)
+    }
+  }
+
+  if (overlay.vars) target.vars = { ...target.vars, ...overlay.vars }
+  if (overlay.ai) target.ai = { ...target.ai, ...overlay.ai }
+  if (overlay.kv_namespaces) {
+    target.kv_namespaces = mergeKvNamespaces(envName, target.kv_namespaces, overlay.kv_namespaces)
+  }
+  return config
+}
+
+function main() {
+  const [envName, out = "wrangler.deploy.json"] = process.argv.slice(2)
+  if (envName !== "staging" && envName !== "production") {
+    console.error("usage: node .depot/scripts/deploy-config.mjs <staging|production> [out]")
+    process.exit(2)
+  }
+
+  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
+  const { rawConfig } = experimental_readRawConfig({ config: join(repoRoot, "wrangler.jsonc") })
+  const overlay = JSON.parse(
+    readFileSync(join(repoRoot, ".depot", "deploy", `${envName}.json`), "utf8"),
+  )
+  writeFileSync(out, `${JSON.stringify(applyOverlay(rawConfig, envName, overlay), null, 2)}\n`)
+  console.log(`Wrote ${out} for ${envName}`)
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main()

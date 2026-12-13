@@ -1,0 +1,4 @@
+{
+  "vars": { "STAGING_ENABLED": "true", "STAGING_ASSERTION_ALG": "EdDSA" },
+  "kv_namespaces": [{ "binding": "STAGING_SESSIONS", "id": "d94a8d666cf446b489234ece092aa90b" }]
+}

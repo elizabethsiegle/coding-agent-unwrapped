@@ -1,0 +1,5 @@
+{
+  "vars": { "PRODUCTION_ENABLED": "true", "PRODUCTION_ASSERTION_ALG": "EdDSA" },
+  "ai": { "binding": "AI" },
+  "kv_namespaces": [{ "binding": "PRODUCTION_SESSIONS", "id": "8766710c57db4fce856444d27053d44c" }]
+}
