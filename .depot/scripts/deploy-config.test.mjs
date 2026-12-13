@@ -87,7 +87,8 @@ describe("applyOverlay", () => {
   })
 })
 
-describe("committed overlays resolve to the live Cloudflare state", () => {
+describe("committed overlays resolve to the recorded live settings", () => {
+  // Hand-recorded snapshot of the live Cloudflare settings; update it together with the overlay.
   const live = {
     staging: {
       name: "coding-agent-unwrapped-staging",
@@ -133,8 +134,19 @@ describe("committed overlays resolve to the live Cloudflare state", () => {
     }
   })
 
-  it.each(Object.keys(live))("%s overlay carries no secret key names", (env) => {
-    expect(readFileSync(overlayPath(env), "utf8")).not.toContain("KEY")
+  it.each(Object.keys(live))("%s overlay vars carry no secret names", (env) => {
+    const { vars = {} } = JSON.parse(readFileSync(overlayPath(env), "utf8"))
+    expect(Object.keys(vars).filter((name) => /(KEY|SECRET|TOKEN|PASSWORD)/i.test(name))).toEqual(
+      [],
+    )
+  })
+
+  it("flags a secret-named var in an overlay", () => {
+    const names = ["STAGING_COOKIE_KEY", "API_TOKEN", "STAGING_ENABLED"]
+    expect(names.filter((name) => /(KEY|SECRET|TOKEN|PASSWORD)/i.test(name))).toEqual([
+      "STAGING_COOKIE_KEY",
+      "API_TOKEN",
+    ])
   })
 })
 

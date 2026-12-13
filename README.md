@@ -55,7 +55,10 @@ Production remains disabled, unbound and unrouted; this change provisions nothin
 
 1. Confirm Core accepts the target algorithm for this client.
 2. Register the new public key for the same client id alongside the old one.
-3. Change `*_ASSERTION_KEY` and `*_ASSERTION_ALG` in a single deployment. Applying them one at
+3. Change `*_ASSERTION_KEY` and `*_ASSERTION_ALG` in a single deployment. The pipeline pins
+   `*_ASSERTION_ALG` in `.depot/deploy/<env>.json` and redeploys it, so edit the algorithm there in
+   the same Change and set the new key secret right before that deploy runs; a push to `main` that
+   still carries the old value reverts it. Applying them one at
    a time pairs the new key with the old algorithm for a while, which denies sign-in and reads;
    logouts in that window only clear the cookie locally without revoking at Core, so tickets
    stay valid up to their 2h cap. Keep `*_COOKIE_KEY` unchanged.
