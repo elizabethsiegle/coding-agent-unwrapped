@@ -27,7 +27,7 @@ it.each(sections)(
   },
 )
 
-it.each(sections)("%s ships every enable flag off", (_, __, section) => {
+it.each(sections)("%s committed config defaults every enable flag to off", (_, __, section) => {
   const flags = Object.entries(section.vars).filter(([key]) => key.endsWith("_ENABLED"))
   expect(flags.length).toBeGreaterThan(0)
   for (const [, value] of flags) expect(value).toBe("false")
@@ -38,7 +38,9 @@ it.each(sections.slice(0, 2))("%s keeps its staging sessions binding", (_, __, s
   expect(section.vars.PRODUCTION_ENABLED).toBeUndefined()
 })
 
-it("production is a separate, unbound, unrouted worker", () => {
+// Committed defaults only: live production (enabled, AI, KV) is recorded in
+// .depot/deploy/production.json and applied by the pipeline.
+it("production committed defaults are a separate, unbound, unrouted worker", () => {
   const production = config.env.production
   expect(production.name).toBe("coding-agent-unwrapped-production")
   expect(production.vars).toEqual({

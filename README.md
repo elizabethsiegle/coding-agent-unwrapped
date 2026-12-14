@@ -4,7 +4,8 @@ A year of coding-agent work, read back one card at a time.
 
 ## Hosted baseline policy
 
-Hosted `worker/staging.ts` ships disabled in every environment; preview hosts are denied.
+Hosted `worker/staging.ts` is disabled in every environment of the committed `wrangler.jsonc`
+(live enablement is applied by the deploy overlays in `.depot/deploy`); preview hosts are denied.
 Only selected-profile browser PKCE login/callback, `GET /api/me`, same-origin POST logout and
 two private aggregate reads, `GET /api/recap` (2026 year or calendar months) and
 `GET /api/activity` (hourly), can be enabled. Those reads serve the signed-in account only:
@@ -27,8 +28,8 @@ model outage cannot force unbounded upstream reads; once they expire, a later mo
 replaces them. KV is eventually consistent: concurrent first requests may each compute once.
 
 Operator checklist (not performed by this change): staging needs its `AI` binding, declared in
-`wrangler.jsonc` under `env.staging`. Production's committed default is off and unbound: `wrangler.jsonc` and `worker/config.test.ts`
-declare no AI, no KV and `PRODUCTION_ENABLED=false`. Deploys apply `.depot/deploy/<env>.json` on top
+`wrangler.jsonc` under `env.staging`. Production's committed defaults in `wrangler.jsonc`, pinned by `worker/config.test.ts`, are off with
+no AI, no KV and `PRODUCTION_ENABLED=false`. Deploys apply `.depot/deploy/<env>.json` on top
 of that, and `.depot/deploy/production.json` records live production: enabled, with the AI binding
 and the KV namespace. Production deploys are manual and gated by required reviewers.
 Staging smoke test: sign in, see the ten
