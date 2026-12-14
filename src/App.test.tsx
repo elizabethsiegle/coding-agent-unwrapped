@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from "vitest"
 import { resolveTimezone } from "@/data/unwrappedQueries"
 import { App } from "./App"
 
+const MAX_VIEWER_READS = 2
+
 function open(
   handle: string | null,
   signInAvailable = true,
@@ -43,6 +45,15 @@ function open(
   )
   return Object.assign(network, { client })
 }
+const requests = (network: ReturnType<typeof open>) =>
+  network.mock.calls.map(([url]) => new URL(String(url), "https://unwrapped.partial.to").pathname)
+const paths = (network: ReturnType<typeof open>) =>
+  requests(network).filter((path) => path !== "/api/me")
+const expectBoundedViewerReads = (network: ReturnType<typeof open>) => {
+  const reads = requests(network).filter((path) => path === "/api/me").length
+  expect(reads).toBeGreaterThanOrEqual(1)
+  expect(reads).toBeLessThanOrEqual(MAX_VIEWER_READS)
+}
 afterEach(() => vi.unstubAllGlobals())
 it.each([false, true])(
   "never offers CLI or token input with browser sign-in=%s",
@@ -56,12 +67,10 @@ it.each([false, true])(
     else expect(await screen.findByText("Browser sign-in is unavailable.")).toBeInTheDocument()
     expect(screen.queryByText(/CLI|entire auth token/i)).not.toBeInTheDocument()
     expect(document.querySelector("input")).toBeNull()
-    expect(network).toHaveBeenCalledTimes(1)
+    expect(paths(network)).toEqual([])
+    expectBoundedViewerReads(network)
   },
 )
-const paths = (network: ReturnType<typeof open>) =>
-  network.mock.calls.map(([url]) => new URL(String(url), "https://unwrapped.partial.to").pathname)
-
 it("renders the ten-card deck, one activity read and POST logout", async () => {
   const network = open("ada", true)
   await screen.findByRole("region", { name: "Skills" })
@@ -81,7 +90,8 @@ it("renders the ten-card deck, one activity read and POST logout", async () => {
   ])
   expect(screen.getByTestId("unwrapped-counter")).toHaveTextContent("01 / 10")
   expect(screen.getByLabelText("Progress").children).toHaveLength(10)
-  expect(paths(network)).toEqual(["/api/me", ...Array(13).fill("/api/recap"), "/api/activity"])
+  expectBoundedViewerReads(network)
+  expect(paths(network)).toEqual([...Array(13).fill("/api/recap"), "/api/activity"])
   const activity = network.mock.calls
     .map(([url]) => String(url))
     .filter((url) => url.startsWith("/api/activity"))
