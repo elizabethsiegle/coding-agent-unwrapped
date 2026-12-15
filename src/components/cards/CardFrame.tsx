@@ -120,7 +120,7 @@ export function CardFrame({
           centre when there is.
         */}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="my-auto flex flex-col gap-6">{children}</div>
+          <div className="recap-content my-auto flex flex-col gap-6">{children}</div>
         </div>
 
         <p
@@ -145,7 +145,7 @@ export function Headline({
 }) {
   return (
     <p
-      className={`font-sign text-sign leading-[0.92] font-700 tracking-[-0.02em] text-balance text-default sm:text-peak ${className}`}
+      className={`recap-headline font-sign text-sign leading-[0.92] font-700 tracking-[-0.02em] text-balance text-default sm:text-peak ${className}`}
     >
       {children}
     </p>
@@ -162,7 +162,10 @@ export function Sub({
   className?: string
 }) {
   return (
-    <p data-testid={testId} className={`max-w-[58ch] font-text text-body text-muted ${className}`}>
+    <p
+      data-testid={testId}
+      className={`recap-description max-w-[58ch] font-text text-body text-muted ${className}`}
+    >
       {children}
     </p>
   )
@@ -191,7 +194,9 @@ export function StatRows({ rows }: { rows: Array<{ label: string; value: string 
       {rows.map((row) => (
         <div key={row.label} className="flex items-baseline justify-between gap-6 py-2">
           <dt className="font-text text-note text-muted">{row.label}</dt>
-          <dd className="font-mono text-lede text-default tabular-nums">{row.value}</dd>
+          <dd className="text-right font-text text-lg font-medium text-default tabular-nums">
+            {row.value}
+          </dd>
         </div>
       ))}
     </dl>

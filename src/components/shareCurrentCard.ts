@@ -25,12 +25,25 @@ async function cardImage(slide: HTMLElement, title: string, period: string): Pro
   const paper = document.createElement("div")
   paper.className = "card-export-paper"
   const header = document.createElement("header")
-  header.textContent = "Entire · Coding Agent Unwrapped"
-  const body = slide.cloneNode(true) as HTMLElement
-  body.style.color = getComputedStyle(slide).color
+  const imprint = document.createElement("strong")
+  imprint.textContent = "Entire"
+  const edition = document.createElement("span")
+  edition.textContent = "Coding Agent Unwrapped"
+  header.append(imprint, edition)
+  const content =
+    slide.querySelector(".poster-composer .recap-poster") ??
+    slide.querySelector(".recap-content, .inner") ??
+    slide
+  const body = document.createElement("div")
+  body.className = "card-export-content"
+  for (const child of content.children) body.append(child.cloneNode(true))
   body
-    .querySelectorAll("[data-export-omit], .proof, [data-testid='card-proof'], .restart")
+    .querySelectorAll(
+      "[data-export-omit], .proof, [data-testid='card-proof'], .restart, .rhythm-picker, .eyebrow, .blazemark",
+    )
     .forEach((el) => el.remove())
+  // A line break set for the phone slide should not dictate the width of a printed headline.
+  body.querySelectorAll(".big br, .huge br").forEach((br) => br.replaceWith(" "))
   // The standalone deck animates counts on entry. Its PNG always shows the final figure.
   body.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
     const unit = el.querySelector("small")
@@ -39,10 +52,13 @@ async function cardImage(slide: HTMLElement, title: string, period: string): Pro
   })
   body.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"))
   const footer = document.createElement("footer")
-  footer.textContent =
-    title +
-    " · " +
-    (slide.querySelector(".rhythm-plot, .word-ranks") ? UNWRAPPED_YEAR + " recap" : period)
+  const label = document.createElement("span")
+  label.textContent = title
+  const date = document.createElement("span")
+  date.textContent = slide.querySelector(".rhythm-plot, .word-ranks")
+    ? UNWRAPPED_YEAR + " recap"
+    : period
+  footer.append(label, date)
   paper.append(header, body, footer)
   stage.append(paper)
   document.body.append(stage)
@@ -73,7 +89,9 @@ export function shareCurrentCard(slide: HTMLElement, title: string, period: stri
   const actions = document.createElement("div")
   actions.className = "card-share-actions"
   const close = makeButton("Close", () => dialog.close())
-  dialog.append(heading, preview, status, actions, close)
+  const toolbar = document.createElement("header")
+  toolbar.append(heading, close)
+  dialog.append(toolbar, preview, status, actions)
   document.body.append(dialog)
   let url: string | undefined
   dialog.addEventListener(

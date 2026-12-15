@@ -171,10 +171,14 @@ body {
 .recap-sheet {
   background-color: var(--pass-paper);
   border-color: var(--pass-line);
-  border-radius: 16px;
+  border-radius: 10px;
+  padding: clamp(1.15rem, 3.2vw, 2.5rem);
+  gap: clamp(1.1rem, 2.8vh, 1.9rem);
 }
 .recap-sheet > header {
   border-bottom: 1px solid var(--pass-line);
+  align-items: center;
+  padding-bottom: 0.85rem;
 }
 .cover-count {
   font: 400 clamp(2.2rem, 4.5vw, 3.2rem)/1.06 var(--pass-display);
@@ -251,8 +255,7 @@ body {
   }
 }
 
-.recap-sheet:has(.cover-poster),
-.recap-sheet:has(.poster-composer) {
+.recap-sheet:has(.cover-poster) {
   background: transparent;
   border: 0;
   padding-inline: 0;
@@ -266,9 +269,9 @@ body {
 .deck-share-button {
   min-height: 36px;
   padding: 0.3rem 0.9rem;
-  border-radius: 30px;
-  color: #fffaf1;
-  background: #3534ec;
+  border-radius: 6px;
+  color: var(--pass-paper);
+  background: var(--pass-type);
   font-weight: 650;
   cursor: pointer;
 }
@@ -277,15 +280,10 @@ body {
   outline-offset: -4px;
 }
 
-.recap-sheet:has(.cover-poster) > div,
-.recap-sheet:has(.poster-composer) > div {
+.recap-sheet:has(.cover-poster) > div {
   flex: none;
   overflow: visible;
   margin-block: auto;
-}
-.recap-sheet:has(.cover-poster) [data-testid="card-proof"],
-.recap-sheet:has(.poster-composer) [data-testid="card-proof"] {
-  max-width: none;
 }
 .poster-composer .recap-poster:has(canvas[width="1200"]) {
   max-width: 100%;
@@ -320,4 +318,104 @@ body {
   display: grid;
   justify-items: start;
   gap: 0.55rem;
+}
+
+/* A consistent measure for the reading deck and a single scroll surface on shorter screens. */
+.recap-sheet > header h2 {
+  font: 600 1.05rem/1.25 var(--font-text);
+}
+.recap-sheet > div {
+  flex: 1 0 auto;
+  overflow: visible;
+}
+.recap-content {
+  gap: clamp(1rem, 2.6vh, 1.6rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recap-content > * {
+  flex-shrink: 0;
+}
+.recap-headline,
+.recap-content > h2 {
+  color: var(--pass-type);
+  font:
+    500 clamp(2rem, 4.3vw, 3.15rem)/1.08 Georgia,
+    serif;
+  letter-spacing: -0.036em;
+  text-wrap: pretty;
+}
+.recap-description {
+  font-size: 1.03rem;
+  line-height: 1.55;
+}
+.recap-sheet [data-testid="card-proof"] {
+  max-width: none;
+  line-height: 1.45;
+}
+.recap-sheet .word-ranks strong {
+  font: 600 clamp(1.1rem, 3vw, 1.55rem)/1.18 var(--font-text);
+  letter-spacing: -0.025em;
+}
+.word-ranks strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.word-ranks li span {
+  flex: none;
+}
+.recap-sheet .recap-poster {
+  border: 1px solid var(--pass-line);
+  border-radius: 6px;
+}
+.recap-sheet:has(.poster-composer) {
+  gap: 0.75rem;
+  padding: clamp(1.15rem, 3.2vw, 2rem);
+  border: 1px solid var(--pass-line);
+}
+.poster-transcript {
+  color: #172a25;
+}
+
+.poster-controls button {
+  min-height: 38px;
+  border-radius: 4px;
+}
+.poster-controls [aria-label="Image shape"] {
+  padding: 2px;
+  border-radius: 6px;
+}
+.poster-controls [aria-label="Image shape"] button {
+  font-family: var(--font-text);
+  text-transform: capitalize;
+}
+.poster-controls [role="status"] {
+  flex-basis: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.poster-controls summary {
+  font-size: 0.92rem;
+}
+.poster-controls details {
+  border-top: 1px solid var(--pass-line);
+  padding-top: 0.7rem;
+}
+@media (min-width: 40rem) {
+  .poster-composer:has(canvas[width="1200"]) {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 43rem);
+    margin-inline: auto;
+  }
+  .poster-composer:has(canvas[width="1200"]) .poster-controls > div {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .poster-composer:has(canvas[width="1200"]) .poster-controls [role="status"] {
+    text-align: right;
+  }
+  .poster-composer:has(canvas[width="1200"]) .poster-controls > div > div:last-child {
+    justify-content: flex-end;
+  }
 }

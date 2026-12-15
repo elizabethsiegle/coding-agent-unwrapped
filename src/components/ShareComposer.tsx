@@ -78,23 +78,6 @@ function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-/**
- * What the status line says before anything has been clicked. It names the way out that is
- * actually best here, so the resting state teaches the quickest route rather than describing
- * pixel dimensions nobody asked about.
- */
-export function defaultNote(
-  able: { share: boolean; copy: boolean },
-  size: { width: number; height: number },
-): string {
-  const shape = `${size.width} by ${size.height}.`
-  if (able.share) return `Share hands it straight to a message or a post. ${shape}`
-  if (able.copy) return `Copy, then paste it into a post or a message. ${shape}`
-  return `Saved as a PNG you can attach anywhere. ${shape}`
-}
-
-// ─── Component ───────────────────────────────────────────────────────────────
-
 export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
   const [enabled, setEnabled] = useState<Set<ShareFieldId>>(defaultFields)
   const [note, setNote] = useState("")
@@ -130,6 +113,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
   }, [])
 
   const card = useMemo(() => composeCard(buildSharePayload(profile, enabled)), [profile, enabled])
+  const size = EXPORT_SIZES[sizeId]
   const canExport = !profile.isEmpty && facesReady && png !== "encoding"
 
   function toggle(id: ShareFieldId, on: boolean) {
@@ -149,7 +133,6 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
    */
   async function withImage(run: (blob: Blob, file: File) => Promise<string>) {
     if (busy) return
-    const size = EXPORT_SIZES[sizeId]
     if (typeof png === "string") {
       setNote(UNAVAILABLE)
       return
@@ -185,19 +168,13 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
 
   const downloadImage = () =>
     withImage(async (blob) => {
-      const size = EXPORT_SIZES[sizeId]
       saveBlob(blob, exportFilename(size.label))
       return `Saved the ${size.label} image at ${size.width} by ${size.height}.`
     })
 
   return (
     <div className="poster-composer" data-testid="share-composer">
-      <RecapPoster
-        card={card}
-        size={EXPORT_SIZES[sizeId]}
-        onExport={setPng}
-        isEmpty={profile.isEmpty}
-      />
+      <RecapPoster card={card} size={size} onExport={setPng} isEmpty={profile.isEmpty} />
 
       {/*
           Folded away by default, and this is a layout decision as much as a visual one. Seven
@@ -207,7 +184,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
           time zone and is switched off. So the common path is to send it, and the uncommon one
           is one click away rather than in the way.
         */}
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
+      <div className="poster-controls flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-3">
           {/* The shape is chosen once, then every way out of here uses it. Two downloads side by
             side made the size the decision and sharing an afterthought, which is backwards. */}
@@ -269,7 +246,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
               Download
             </Button>
             <p data-testid="share-note" role="status" className="font-text text-note text-muted">
-              {note === "" ? defaultNote(able, EXPORT_SIZES[sizeId]) : note}
+              {note === "" ? `PNG · ${size.width} × ${size.height}` : note}
             </p>
           </div>
         </div>
@@ -278,7 +255,7 @@ export function ShareComposer({ profile }: { profile: UnwrappedProfile }) {
             id={headingId}
             className="cursor-pointer list-none font-text text-legend text-muted hover:text-default"
           >
-            What goes in the image
+            Choose fields
             <span aria-hidden className="pl-2 opacity-60 group-open:hidden">
               +
             </span>
