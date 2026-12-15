@@ -39,7 +39,7 @@ export const SHARE_LABELS = {
   handle: "Handle",
   sessions: "Sessions",
   checkpoints: "Checkpoints",
-  activeDays: "Active days",
+  activeDays: "Checkpoint days",
   streak: "Longest streak",
   repos: "Repos",
   peakHour: "Peak hour",
@@ -61,7 +61,7 @@ export const SHARE_FIELDS: ShareField[] = [
   { id: "handle", label: "Handle", defaultOn: true },
   { id: "sessions", label: "Sessions", defaultOn: true },
   { id: "checkpoints", label: "Checkpoints", defaultOn: true },
-  { id: "activeDays", label: "Active days", defaultOn: true },
+  { id: "activeDays", label: SHARE_LABELS.activeDays, defaultOn: true },
   { id: "streak", label: "Longest streak", defaultOn: true },
   { id: "repos", label: "Repos", defaultOn: true },
   { id: "persona", label: "Persona", defaultOn: true },
@@ -146,7 +146,7 @@ export function buildSharePayload(
     if (countsAreShown && activeDays > 0) {
       rows.push({
         label: SHARE_LABELS.personaBasis,
-        value: `${totals.checkpoints} checkpoints over ${activeDays} active ${activeDays === 1 ? "day" : "days"}`,
+        value: `${totals.checkpoints} ${totals.checkpoints === 1 ? "checkpoint" : "checkpoints"} on ${dayCount(activeDays)}`,
       })
     }
   }

@@ -20,25 +20,24 @@ export function YearCard({ profile }: UnwrappedCardProps) {
       colour="blue"
       proof={
         <>
-          Day rows, checkpoints, sessions, repos and tokens from /me/recap. Days on and days off
-          count rows inside your window, which is why they are not a calendar span.
+          /me/recap
+          {window &&
+            !profile.isEmpty &&
+            ` · ${window.totalDays} recorded ${window.totalDays === 1 ? "date" : "dates"}, ${profile.windowLabel}`}
         </>
       }
     >
       <Headline>
         {profile.isEmpty || window === null
-          ? "No days on yet."
-          : `${window.activeDays} days on, ${window.idleDays} days off.`}
+          ? "No checkpoints recorded."
+          : `Checkpoints on ${window.activeDays} ${window.activeDays === 1 ? "day" : "days"}.`}
       </Headline>
 
       <Sub testId="year-sub">
-        {profile.isEmpty || window === null
-          ? "Entire has no checkpoint rows for you yet, so there is no rate to report and nothing here is estimated."
-          : `Entire holds a row for each of the ${window.totalDays} days from ${profile.windowLabel}, and you built on ${window.activeDays} of them${
-              totals.perActiveDay === null
-                ? "."
-                : `, averaging ${totals.perActiveDay} checkpoints each time you turned up.`
-            }`}
+        {!profile.isEmpty &&
+          totals.perActiveDay !== null &&
+          `You averaged ${totals.perActiveDay} ${totals.perActiveDay === 1 ? "checkpoint" : "checkpoints"} per checkpoint day. `}
+        Days with commits but no Entire checkpoint fall outside this count.
       </Sub>
 
       <StatRows rows={rows} />

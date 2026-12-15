@@ -447,9 +447,16 @@ describe("the ten cards", () => {
     expect(screen.getByTestId("night-proof")).toHaveTextContent(/not checkpoints/i)
   })
 
-  it("does not describe the window row count as a calendar span", () => {
-    render(<YearCard profile={referenceProfile} />)
-    expect(screen.getByTestId("year-sub")).toHaveTextContent(/row/i)
+  it("counts checkpoint dates and identifies which dates the recap covers", () => {
+    const daily = [
+      { date: "2026-05-01", count: 2 },
+      { date: "2026-05-02", count: 0 },
+      { date: "2026-05-05", count: 1 },
+    ]
+    render(<YearCard profile={profileOf({ recap: recapOf({ daily, agents: { claude: 3 } }) })} />)
+    expect(screen.getByText("Checkpoints on 2 days.")).toBeInTheDocument()
+    expect(screen.getByTestId("card-proof")).toHaveTextContent("3 recorded dates")
+    expect(screen.getByTestId("year-sub")).toHaveTextContent(/commits but no Entire checkpoint/i)
   })
 
   it("shows measured terms and coverage for the featured account", () => {

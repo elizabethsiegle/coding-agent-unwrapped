@@ -264,7 +264,10 @@ describe("the persona caption and the count toggles", () => {
 
   it("carries the caption when both counts are on the card", () => {
     expect(valuesOf(ALL_FIELDS)).toHaveLength(1)
-    expect(valuesOf(ALL_FIELDS)[0]).toMatch(/checkpoints over \d+ active/)
+    expect(valuesOf(ALL_FIELDS)[0]).toBe(
+      `779 checkpoints on ${referenceProfile.window?.activeDays} days`,
+    )
+    expect(labelsOf(referenceProfile, ALL_FIELDS)).toContain("Checkpoint days")
   })
 
   it("drops the caption when checkpoints are switched off", () => {

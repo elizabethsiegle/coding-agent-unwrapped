@@ -680,8 +680,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   <section class="card c-year">
     <div class="inner">
       <p class="eyebrow">01 · your year in building</p>
-      <p class="big" style="margin-top:auto" data-f="yearHead">88 days on,<br>126 days off.</p>
-      <p class="say" style="margin-top:16px" data-f="yearSub">Six days off in six months. The only two in a row were 15 and 16 August.</p>
+      <p class="big" style="margin-top:auto" data-f="yearHead">Checkpoints<br>on 88 days.</p>
+      <p class="say" style="margin-top:16px" data-f="yearSub">You averaged 8.9 checkpoints on those days. Days with commits but no Entire checkpoint fall outside this count.</p>
       <div class="rows">
         <div class="row"><span class="k">Checkpoints</span><span class="v num" data-f="tasks" data-count="779">779</span></div>
         <div class="row"><span class="k">Repositories touched</span><span class="v num" data-f="repos" data-count="36">36</span></div>
@@ -689,7 +689,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
       </div>
       <div class="proof">
         <b>Proof</b>
-        <code>entire api --to cell "/api/v1/me/activity?timezone=America/Los_Angeles"</code>
+        <code data-f="yearProof">/me/recap · 214 recorded dates, 11 April to 10 November 2026</code>
         <code><a href="https://entire.com" target="_blank" rel="noopener">Open your activity page on entire.com</a></code>
       </div>
     </div>
@@ -953,8 +953,9 @@ var RecapArtwork=(function(T){"use strict";const Ke="Unwrapped 2026";function pe
       coverLine:"779 checkpoints across 45 repositories.",
       windowNote:"11 April to 10 November 2026",
       coverProof:"Counts come from @elizabethsiegle’s Entire recap.",
-      yearHead:"88 days on,<br>126 days off.",
-      yearSub:"Across the 214 days Entire has watched, you built on 88 of them, averaging 8.9 checkpoints each time you turned up.",
+      yearHead:"Checkpoints<br>on 88 days.",
+      yearSub:"You averaged 8.9 checkpoints on those days. Days with commits but no Entire checkpoint fall outside this count.",
+      yearProof:"/me/recap · 214 recorded dates, 11 April to 10 November 2026",
       tasks:"779", repos:"45", tokens:"96.9<small>million</small>",
       trailHead:"50 trails.<br>26 finished.<br>11 never<br>started.",
       trailSub:"Three of the eleven stuck in planning are just changing a background colour.",
@@ -996,11 +997,12 @@ var RecapArtwork=(function(T){"use strict";const Ke="Unwrapped 2026";function pe
     trailList:"Sample trails are not linked, because they are not real.",
     f:{
       coverHead:"305 checkpoints",
-      coverLine:"63 active days across 11 repositories.",
+      coverLine:"63 days with checkpoints across 11 repositories.",
       windowNote:"2026 sample recap",
       coverProof:"This example uses fictional activity.",
-      yearHead:"You worked<br>63 days out<br>of 87.",
-      yearSub:"Sample figure. Your real card counts only the days Entire holds a record for, and says so.",
+      yearHead:"Checkpoints<br>on 63 days.",
+      yearSub:"Days with commits but no Entire checkpoint fall outside this count.",
+      yearProof:"Fictional sample · 87 recorded dates",
       tasks:"305", repos:"11", tokens:"1.9<small>billion</small>",
       trailHead:"18 trails.<br>9 finished.<br>5 never<br>started.",
       trailSub:"Your own deck names the trails you abandoned and links straight to them.",
@@ -1257,7 +1259,7 @@ var RecapArtwork=(function(T){"use strict";const Ke="Unwrapped 2026";function pe
     return [
       {id:"sessions", label:"Sessions", value:profile.sessions},
       {id:"tasks", label:"Checkpoints", value:f.scTasks},
-      {id:"days", label:"Active days", value:f.scDays},
+      {id:"days", label:"Checkpoint days", value:f.scDays},
       {id:"streak", label:"Longest streak", value:f.scStreak + " days"},
       {id:"repos", label:"Repos", value:f.scRepos},
       {id:"trails", label:"Trails", value:f.scTrails, optional:true},
