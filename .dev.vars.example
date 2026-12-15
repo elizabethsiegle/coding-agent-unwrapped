@@ -1,9 +1,0 @@
-# Local development only.
-#
-# The OAuth client registered with the Entire login server for this deck. Its redirect URI
-# allowlist must contain http://localhost:8787/auth/callback for local work, and the deployed
-# origin's /auth/callback for production.
-#
-# This is a public client (the issuer offers token_endpoint_auth_method "none"), so there is
-# no client secret to set anywhere.
-ENTIRE_CLIENT_ID=
