@@ -6,13 +6,7 @@ import { buildProfile, type UnwrappedProfile } from "@/data/unwrappedProfile"
 import type { RecapResponse } from "@/data/unwrappedQueries"
 import { UNWRAPPED_LABEL, UNWRAPPED_YEAR } from "@/data/unwrappedYear"
 
-import {
-  canCopyImages,
-  canShareFiles,
-  defaultNote,
-  exportFilename,
-  ShareComposer,
-} from "./ShareComposer"
+import { canCopyImages, canShareFiles, exportFilename, ShareComposer } from "./ShareComposer"
 import { RecapPoster } from "./RecapPoster"
 import {
   EXPORT_SIZES,
@@ -233,7 +227,7 @@ const TOKENS: DrawTokens = {
   accent: "rgb(14, 92, 68)",
   surface: "rgb(246, 243, 236)",
   line: "rgb(10, 10, 10, 0.08)",
-  mono: "Entire Mono",
+  sans: "Arial",
   headline: "Entire Headline NEW",
 }
 
@@ -249,7 +243,7 @@ interface Painted {
 
 function recordingContext() {
   const painted: Painted[] = []
-  const tiles: Array<{ x: number; y: number; width: number; height: number }> = []
+  const dividers: Array<{ x: number; y: number; width: number }> = []
   const rules: number[] = []
   const ctx = {
     canvas: null,
@@ -260,21 +254,12 @@ function recordingContext() {
     letterSpacing: "",
     textAlign: "left",
     textBaseline: "alphabetic",
-    fillRect: (_x: number, y: number, _w: number, height: number) => {
-      if (height === 2) rules.push(y)
+    fillRect: (x: number, y: number, width: number, height: number) => {
+      if (height === 2) {
+        rules.push(y)
+        dividers.push({ x, y, width })
+      }
     },
-    strokeRect: () => {},
-    roundRect: (x: number, y: number, width: number, height: number) =>
-      tiles.push({ x, y, width, height }),
-    save: () => {},
-    restore: () => {},
-    clip: () => {},
-    arc: () => {},
-    fill: () => {},
-    beginPath: () => {},
-    moveTo: () => {},
-    lineTo: () => {},
-    stroke: () => {},
     // Roughly a heavy display face: wide enough that a long headline really does wrap, which is
     // the case the layout has to survive.
     measureText: (text: string) => ({
@@ -289,7 +274,7 @@ function recordingContext() {
         align: String(ctx.textAlign),
       }),
   }
-  return { painted, tiles, rules, ctx: ctx as unknown as CanvasRenderingContext2D }
+  return { painted, dividers, rules, ctx: ctx as unknown as CanvasRenderingContext2D }
 }
 
 function paint(
@@ -385,34 +370,32 @@ describe("the exported image", () => {
     }
   })
 
-  /**
-   * The guard the suite was missing.
-   *
-   * The cells are two fixed columns and the figures are painted at up to 96px in a heavy
-   * display face. Two of the values that reach them are sentences: "26 of 50 complete" and
-   * "16:00 Europe/London". Unmeasured, those run well past the column they start in, and the
-   * columns overlap in the written file. Nothing in the preview shows it, because the same
-   * strings land in a CSS grid cell that wraps, so the picture on screen stays correct while
-   * the download is broken. Checking the start x of each cell, which is what this suite did,
-   * cannot see any of that: only the painted width can.
-   */
+  // Test painted widths and alignment against the actual column dividers.
   it("never paints a stat cell past the edge of its column", () => {
     const longestZone = profileOf({ timezone: "America/Argentina/Buenos_Aires" })
     for (const size of Object.values(EXPORT_SIZES)) {
       for (const profile of [referenceProfile, longestZone]) {
         const card = composeCard(buildSharePayload(profile, ALL_FIELDS))
-        const { ctx, painted, tiles } = recordingContext()
+        const { ctx, painted, dividers } = recordingContext()
         drawShareImage(ctx, size, card, TOKENS)
-        const statTiles = tiles.slice(-card.cells.length)
+        const columns = dividers.slice(1, -1)
+        expect(columns).toHaveLength(card.cells.length)
         card.cells.forEach((cell, index) => {
-          const tile = statTiles[index]
+          const tile = columns[index]
+          const bottom = dividers.find((line) => line.y > tile.y)!.y
           for (const text of [cell.label.toUpperCase(), cell.value]) {
             const item = painted.find(
-              (p) => p.text === text && p.y > tile.y && p.x >= tile.x && p.x < tile.x + tile.width,
+              (p) =>
+                p.text === text &&
+                p.y > tile.y &&
+                p.x >= tile.x &&
+                p.x <= tile.x + tile.width &&
+                p.y < bottom,
             )
             expect(item, text).toBeDefined()
-            expect(item!.x + item!.width).toBeLessThan(tile.x + tile.width)
-            expect(item!.y).toBeLessThan(tile.y + tile.height)
+            const left = item!.align === "right" ? item!.x - item!.width : item!.x
+            expect(left).toBeGreaterThanOrEqual(tile.x)
+            expect(left + item!.width).toBeLessThanOrEqual(tile.x + tile.width)
           }
         })
       }
@@ -435,9 +418,9 @@ describe("the exported image", () => {
   it("names the year once, and the same way on the canvas, the preview and the file", () => {
     render(<ShareComposer profile={referenceProfile} />)
     const stamp = drawn(referenceProfile, ALL_FIELDS, EXPORT_SIZES.square).find((text) =>
-      text.includes("UNWRAPPED"),
+      text.includes(UNWRAPPED_LABEL),
     )
-    expect(stamp).toContain(UNWRAPPED_LABEL.toUpperCase())
+    expect(stamp).toContain(UNWRAPPED_LABEL)
     expect(preview().textContent).toContain(UNWRAPPED_LABEL)
     expect(exportFilename("square")).toBe(`unwrapped-${UNWRAPPED_YEAR}-square.png`)
     expect(exportFilename("vertical")).toBe(`unwrapped-${UNWRAPPED_YEAR}-vertical.png`)
@@ -574,12 +557,10 @@ describe("getting the card out", () => {
     expect(square).toHaveAttribute("aria-pressed", "false")
   })
 
-  it("names the quickest route out in the resting status line, not the pixel count", () => {
-    const size = EXPORT_SIZES.square
-    expect(defaultNote({ share: true, copy: true }, size)).toMatch(/^Share hands it straight/)
-    expect(defaultNote({ share: false, copy: true }, size)).toMatch(/^Copy, then paste/)
-    expect(defaultNote({ share: false, copy: false }, size)).toMatch(/^Saved as a PNG/)
-    // The dimensions still ride along, just not as the headline.
-    expect(defaultNote({ share: true, copy: true }, size)).toContain("1080 by 1080")
+  it("shows the dimensions of the selected PNG before downloading", async () => {
+    render(<ShareComposer profile={referenceProfile} />)
+    expect(screen.getByTestId("share-note")).toHaveTextContent("PNG · 1080 × 1080")
+    await userEvent.click(screen.getByRole("button", { name: /wide/i }))
+    expect(screen.getByTestId("share-note")).toHaveTextContent("PNG · 1200 × 630")
   })
 })

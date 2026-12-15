@@ -4,7 +4,7 @@
   width: fit-content;
   padding: 3px;
   margin-bottom: 8px;
-  border: 1px solid #bcb9c9;
+  border: 1px solid #c0c9c0;
   border-radius: 20px;
   background: #fffdf6;
 }
@@ -23,14 +23,14 @@
   color: #363341;
 }
 .rhythm-picker button[aria-pressed="true"] {
-  background: #312ec0;
+  background: #305c49;
   color: white;
 }
 .rhythm-plot {
   margin: 0;
   padding: 15px 18px 12px;
-  border: 1px solid #c8c4d2;
-  border-radius: 13px;
+  border: 1px solid #c0c9c0;
+  border-radius: 5px;
   background: #fffdf8;
   color: #211d32;
 }
@@ -72,7 +72,7 @@
   align-items: stretch;
   height: 106px;
   border-bottom: 1px solid #9b96a7;
-  background: linear-gradient(to bottom, #dedbe5 1px, transparent 1px) 0 0/100% 50%;
+  background: linear-gradient(to bottom, #d7ded4 1px, transparent 1px) 0 0/100% 50%;
 }
 .rhythm-bar {
   display: flex;
@@ -89,11 +89,11 @@
 .rhythm-bar span {
   width: 72%;
   max-width: 76px;
-  background: #9a89f6;
+  background: #9eb8a9;
   border-radius: 3px 3px 0 0;
 }
 .rhythm-bar[aria-pressed="true"] span {
-  background: #3933c9;
+  background: #305c49;
 }
 .rhythm-bar:focus-visible,
 .rhythm-picker button:focus-visible {
@@ -116,7 +116,7 @@
 }
 .rhythm-readout {
   margin: 12px 0 0;
-  color: #332c9b;
+  color: #305c49;
   font-weight: 650;
 }
 

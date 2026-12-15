@@ -46,7 +46,7 @@ export function NightCard({ profile }: UnwrappedCardProps) {
         <dl className="flex flex-col gap-3 border-y border-subtle py-4">
           <div className="flex flex-col gap-1" data-testid="night-late-hour">
             <dt className="font-text text-note text-muted">Busiest late hour</dt>
-            <dd className="font-headline text-4xl leading-none text-violet-700 tabular-nums dark:text-violet-400">
+            <dd className="font-headline text-4xl leading-none text-pine tabular-nums dark:text-emerald-300">
               {hours.busiestLateHour === null ? "none" : hourLabel(hours.busiestLateHour)}
             </dd>
           </div>

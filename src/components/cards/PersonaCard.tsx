@@ -37,7 +37,7 @@ export function PersonaCard({ profile }: UnwrappedCardProps) {
 
       <div
         data-testid="persona-receipt"
-        className="flex max-w-md flex-col gap-2 border border-dashed border-subtle px-4 py-3 font-mono text-note leading-6 text-muted motion-safe:rotate-[-0.4deg]"
+        className="flex max-w-lg flex-col gap-2 border-l-2 border-subtle pl-4 font-text text-note text-muted"
       >
         <p className="text-muted">Receipt</p>
         <ul className="flex flex-col gap-1">

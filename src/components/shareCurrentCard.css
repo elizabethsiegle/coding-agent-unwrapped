@@ -1,12 +1,12 @@
 .card-share-dialog {
   box-sizing: border-box;
-  width: min(440px, calc(100% - 24px));
+  width: min(500px, calc(100% - 24px));
   max-height: 92dvh;
   overflow: auto;
   margin: auto;
   padding: 20px;
   border: 1px solid #d5d0dc;
-  border-radius: 17px;
+  border-radius: 12px;
   box-shadow: 0 12px 60px #17142544;
   background: #fffdf8;
   color: #211d32;
@@ -17,8 +17,15 @@
 .card-share-dialog::backdrop {
   background: #15132199;
 }
+.card-share-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
 .card-share-dialog h2 {
-  margin: 0 0 12px;
+  margin: 0;
   color: inherit;
   font:
     750 24px/1.2 Arial,
@@ -42,6 +49,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
+  margin-top: 14px;
 }
 .card-share-dialog button,
 .card-share-actions a {
@@ -59,94 +67,188 @@
 }
 .card-share-actions :first-child {
   color: white;
-  background: #3933c9;
-  border-color: #3933c9;
+  background: #264f40;
+  border-color: #264f40;
 }
-.card-share-dialog > button {
+.card-share-dialog > header button {
   border: 0;
-  margin-top: 10px;
-  padding-left: 0;
   background: transparent;
+}
+.card-share-dialog [role="status"]:empty,
+.card-share-actions:empty {
+  display: none;
 }
 .card-export-stage {
   position: fixed;
-  left: -10000px;
   top: 0;
+  left: -10000px;
   width: 560px;
   pointer-events: none;
 }
 .card-export-paper {
+  --text-default: #182b25;
+  --text-muted: #496056;
+  --border-subtle: #c7cec3;
+  /* Theme aliases normally resolve on :root. Resolve them on the paper as well
+     so an export from dark mode uses the same ink as an export from light mode. */
+  --text-color-default: var(--text-default);
+  --text-color-muted: var(--text-muted);
+  --color-default: var(--text-default);
+  --color-muted: var(--text-muted);
+  --border-color-subtle: var(--border-subtle);
+  --color-subtle: var(--border-subtle);
+  --color-emerald-300: #0b6e4f;
+  --pass-line: var(--border-subtle);
+  --hair: var(--border-subtle);
+  --blaze: #285744;
+  --color-blaze: #285744;
+  --font-text: Arial, sans-serif;
+  --font-sign: Arial, sans-serif;
+  --font-headline: Georgia, serif;
+  --font-mono: Menlo, monospace;
+  --display: Arial, sans-serif;
+  --mono: Menlo, monospace;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
   width: 560px;
-  padding: 20px;
-  background-color: #302ea5;
-  background-image:
-    linear-gradient(#ffffff16 1px, transparent 1px),
-    linear-gradient(90deg, #ffffff16 1px, transparent 1px);
-  background-size: 22px 22px;
-  color: #191625;
-  font-family: Arial, sans-serif;
+  min-height: 550px;
+  padding: 36px;
+  background: #f8f6ef;
+  color: var(--text-default);
+  color-scheme: light;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  font:
+    16px/1.45 Arial,
+    sans-serif;
 }
 .card-export-paper > header,
 .card-export-paper > footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
   font:
-    600 15px/1.4 ui-monospace,
-    Menlo,
-    monospace;
-  color: #fffdf8;
+    500 14px/1.4 Arial,
+    sans-serif;
+  color: #495c54;
 }
 .card-export-paper > header {
-  margin: 0 0 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--pass-line);
+}
+.card-export-paper > header strong {
+  color: #285744;
+  font-size: 19px;
 }
 .card-export-paper > footer {
-  margin: 12px 0 0;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--pass-line);
 }
-.card-export-paper > section,
-.card-export-paper .recap-sheet,
-.card-export-paper .recap-sheet > div,
-.card-export-paper .inner {
-  display: block;
-  height: auto;
-  min-height: 0;
-  max-height: none;
-  overflow: visible;
+.card-export-paper > footer span:last-child {
+  text-align: right;
+}
+.card-export-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.card-export-content > * {
   flex: none;
-  margin: 0;
+  min-width: 0;
+  margin: 0 !important;
 }
-.card-export-paper > section {
-  width: 100%;
+.card-export-content :is(.recap-headline, .big, .huge, .mid, h2) {
+  max-width: 100%;
+  color: #192f26 !important;
+  font:
+    500 43px/1.12 Georgia,
+    serif !important;
+  letter-spacing: -1.4px;
+  text-wrap: wrap;
+  font-variation-settings: normal;
+}
+.card-export-content :is(.recap-description, .say, .stack .say) {
+  max-width: none;
+  font:
+    16px/1.5 Arial,
+    sans-serif;
+  opacity: 1;
+  color: #495c54;
+}
+.card-export-content .rows {
   padding: 0;
-  border-radius: 12px;
-  overflow: hidden;
 }
-.card-export-paper .recap-sheet,
-.card-export-paper .inner {
-  padding: 20px;
+.card-export-content .row {
+  padding-block: 9px;
+  border-color: var(--pass-line);
 }
-.card-export-paper .word-ranks li span {
-  white-space: nowrap;
-  flex: none;
+.card-export-content .row .k {
+  font:
+    14px/1.4 Arial,
+    sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 1;
 }
-.card-export-paper .word-ranks li strong {
+.card-export-content .row .v {
+  font:
+    550 25px/1.1 Arial,
+    sans-serif;
+}
+.card-export-content .legend {
+  flex-wrap: wrap;
+}
+.card-export-content .monthax {
+  margin-top: -12px !important;
+}
+.card-export-content .word-ranks {
+  list-style: none;
+  padding: 0;
+}
+.card-export-content .word-ranks li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--pass-line);
+}
+.card-export-content .word-ranks strong {
+  font:
+    600 20px/1.25 Arial,
+    sans-serif;
   min-width: 0;
 }
-.card-export-paper .recap-sheet > header {
-  margin-bottom: 18px;
+.card-export-content .word-ranks li span {
+  font:
+    13px/1.4 Arial,
+    sans-serif;
+  flex: none;
 }
-.card-export-paper .inner > * + * {
-  margin-top: 14px !important;
+.card-export-content .stack hr {
+  display: none;
 }
-.card-export-paper .big,
-.card-export-paper .huge {
-  font-size: 54px !important;
+.card-export-content .skname {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.card-export-content [data-testid="colophon-ledger"] > div {
+  display: grid;
+  grid-template-columns: 105px minmax(0, 1fr);
+  gap: 14px;
+}
+.card-export-content [data-testid="colophon-ledger"] dt {
+  width: auto;
 }
 .card-export-paper *,
 .card-export-paper *::before,
 .card-export-paper *::after {
   animation: none !important;
   transition: none !important;
-}
-
-.card-export-paper .c-words .inner {
-  display: flex;
-  gap: 14px;
 }
