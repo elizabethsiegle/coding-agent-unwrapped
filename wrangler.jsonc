@@ -3,7 +3,7 @@
   "name": "coding-agent-unwrapped",
   "main": "worker/staging.ts",
   "compatibility_date": "2026-11-01",
-  "workers_dev": true,
+  "workers_dev": false,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -45,7 +45,6 @@
     "production": {
       "name": "coding-agent-unwrapped-production",
       "main": "worker/staging.ts",
-      "workers_dev": false,
       "vars": {
         "DEPLOYMENT_PROFILE": "production",
         "ENTIRE_ISSUER": "https://us.auth.entire.io",

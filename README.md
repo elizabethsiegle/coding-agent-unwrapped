@@ -138,7 +138,7 @@ Entire login server:
 
 - **Client type:** public (PKCE, no secret)
 - **Grant types:** `authorization_code`, `refresh_token`
-- **Redirect URIs:** `https://<your-worker>.workers.dev/auth/callback`, and
+- **Redirect URIs:** `https://<your-origin>/auth/callback`, and
   `http://localhost:8787/auth/callback` for local work
 - **Scopes:** `openid`, `profile`, `offline_access`
 

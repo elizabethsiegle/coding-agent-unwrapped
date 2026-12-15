@@ -33,6 +33,13 @@ it.each(sections)("%s committed config defaults every enable flag to off", (_, _
   for (const [, value] of flags) expect(value).toBe("false")
 })
 
+// The workers.dev subdomain endpoint is account-wide; a deploy token scoped to the two
+// Workers cannot call it, and the Worker only answers on its profile origin anyway.
+it.each(sections)("%s has the workers.dev URL off", (_, __, section) => {
+  const resolved = { ...config, ...section }
+  expect(resolved.workers_dev).toBe(false)
+})
+
 it.each(sections.slice(0, 2))("%s keeps its staging sessions binding", (_, __, section) => {
   expect(section.kv_namespaces).toEqual([{ binding: PROFILES.staging.sessionsBinding }])
   expect(section.vars.PRODUCTION_ENABLED).toBeUndefined()
@@ -51,8 +58,6 @@ it("production committed defaults are a separate, unbound, unrouted worker", () 
   })
   expect(production.kv_namespaces).toBeUndefined()
   expect(production.ai).toBeUndefined()
-  // workers_dev, route and routes are inherited from the top level unless overridden.
-  expect(production.workers_dev).toBe(false)
   for (const section of [config, production]) {
     expect(section.route).toBeUndefined()
     expect(section.routes).toBeUndefined()

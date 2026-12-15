@@ -1051,7 +1051,7 @@ it.each([undefined, "staging"])(
     expect(network).not.toHaveBeenCalled()
     const enabled = env({ ...selected.vars, STAGING_ENABLED: "true" })
     expect((await configured.fetch(request("/auth/login"), enabled)).status).toBe(302)
-    expect(selected.workers_dev).toBe(true)
+    expect(selected.workers_dev).toBe(false)
     expect(selected.routes).toBeUndefined()
     expect(selected.observability.enabled).toBe(false)
     expect(selected.kv_namespaces).toEqual([{ binding: "STAGING_SESSIONS" }])
