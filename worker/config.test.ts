@@ -27,11 +27,14 @@ it.each(sections)(
   },
 )
 
-it.each(sections)("%s committed config defaults every enable flag to off", (_, __, section) => {
-  const flags = Object.entries(section.vars).filter(([key]) => key.endsWith("_ENABLED"))
-  if (section !== config) expect(flags.length).toBeGreaterThan(0)
-  for (const [, value] of flags) expect(value).toBe("false")
-})
+it.each(sections.slice(1))(
+  "%s committed config defaults every enable flag to off",
+  (_, __, section) => {
+    const flags = Object.entries(section.vars).filter(([key]) => key.endsWith("_ENABLED"))
+    expect(flags.length).toBeGreaterThan(0)
+    for (const [, value] of flags) expect(value).toBe("false")
+  },
+)
 
 it("default has no enable flag and no sessions binding, so it denies dynamic work", () => {
   expect(Object.keys(config.vars).filter((key) => key.endsWith("_ENABLED"))).toEqual([])
