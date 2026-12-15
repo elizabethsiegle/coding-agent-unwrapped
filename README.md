@@ -37,11 +37,11 @@ Pipelines live in `.depot/workflows` and run on Depot CI.
 - **Deploy** runs on every push to `main`: the same checks, then a staging deploy, then a production
   deploy. There is no approval gate: Depot CI does not support the job-level `environment:` key, so
   nothing pauses between staging and production.
-- **Deploy Production** redeploys production on its own, by manual dispatch on `main`, to roll
-  forward without a new push:
+- To redeploy without a new push, dispatch Deploy on `main`. It reruns the checks, then staging and
+  production:
 
   ```sh
-  depot ci dispatch --org v5szw4pmtl --repo et/trails-showcase/coding-agent-unwrapped --workflow deploy-production.yml --ref main
+  depot ci dispatch --org v5szw4pmtl --repo et/trails-showcase/coding-agent-unwrapped --workflow deploy.yml --ref main
   ```
 
 Deploys run `wrangler deploy --config wrangler.deploy.json --env <env> --keep-vars`.
