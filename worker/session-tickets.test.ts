@@ -1041,12 +1041,17 @@ it.each([undefined, "staging"])(
     expect(selected.vars).toMatchObject({
       DEPLOYMENT_PROFILE: "staging",
       ENTIRE_CLIENT_ID: PROFILES.staging.clientId,
-      STAGING_ENABLED: "false",
     })
+    expect(selected.vars.STAGING_ENABLED ?? "false").toBe("false")
     const configured = (await import("../" + selected.main)).default
-    const response = await configured.fetch(request("/api/me"), env(selected.vars))
+    const deployed = env({
+      STAGING_ENABLED: undefined,
+      STAGING_SESSIONS: selected.kv_namespaces ? kv : undefined,
+      ...selected.vars,
+    })
+    const response = await configured.fetch(request("/api/me"), deployed)
     expect(await response.json()).toEqual({ handle: null, mode: null, signInAvailable: false })
-    expect((await configured.fetch(request("/auth/login"), env(selected.vars))).status).toBe(403)
+    expect((await configured.fetch(request("/auth/login"), deployed)).status).toBe(403)
     expect(kv.get).not.toHaveBeenCalled()
     expect(network).not.toHaveBeenCalled()
     const enabled = env({ ...selected.vars, STAGING_ENABLED: "true" })
@@ -1054,7 +1059,9 @@ it.each([undefined, "staging"])(
     expect(selected.workers_dev).toBe(false)
     expect(selected.routes).toBeUndefined()
     expect(selected.observability.enabled).toBe(false)
-    expect(selected.kv_namespaces).toEqual([{ binding: "STAGING_SESSIONS" }])
+    expect(selected.kv_namespaces).toEqual(
+      environment ? [{ binding: "STAGING_SESSIONS" }] : undefined,
+    )
   },
 )
 

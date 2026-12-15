@@ -29,8 +29,13 @@ it.each(sections)(
 
 it.each(sections)("%s committed config defaults every enable flag to off", (_, __, section) => {
   const flags = Object.entries(section.vars).filter(([key]) => key.endsWith("_ENABLED"))
-  expect(flags.length).toBeGreaterThan(0)
+  if (section !== config) expect(flags.length).toBeGreaterThan(0)
   for (const [, value] of flags) expect(value).toBe("false")
+})
+
+it("default has no enable flag and no sessions binding, so it denies dynamic work", () => {
+  expect(Object.keys(config.vars).filter((key) => key.endsWith("_ENABLED"))).toEqual([])
+  expect(config.kv_namespaces).toBeUndefined()
 })
 
 // The workers.dev subdomain endpoint is account-wide; a deploy token scoped to the two
@@ -40,8 +45,11 @@ it.each(sections)("%s has the workers.dev URL off", (_, __, section) => {
   expect(resolved.workers_dev).toBe(false)
 })
 
-it.each(sections.slice(0, 2))("%s keeps its staging sessions binding", (_, __, section) => {
-  expect(section.kv_namespaces).toEqual([{ binding: PROFILES.staging.sessionsBinding }])
+it("staging keeps its sessions binding", () => {
+  expect(config.env.staging.kv_namespaces).toEqual([{ binding: PROFILES.staging.sessionsBinding }])
+})
+
+it.each(sections.slice(0, 2))("%s sets no production flag", (_, __, section) => {
   expect(section.vars.PRODUCTION_ENABLED).toBeUndefined()
 })
 

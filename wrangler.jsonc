@@ -12,11 +12,12 @@
     "run_worker_first": ["/api/*", "/auth/*"],
   },
   "ai": { "binding": "AI", "remote": true },
-  "kv_namespaces": [{ "binding": "STAGING_SESSIONS" }],
+  // The default environment has no enable flag and no KV, so it denies dynamic work. Staging's
+  // flag and sessions binding live in env.staging only: wrangler warns about any top-level var or
+  // binding that another env block lacks.
   "vars": {
     // Selects a closed profile in worker/deployment.ts; issuer and client id must match it.
     "DEPLOYMENT_PROFILE": "staging",
-    "STAGING_ENABLED": "false",
     // The Entire login server this deck signs people in against. Its OIDC discovery document
     // supplies the authorize and token endpoints, so only the issuer is configured here.
     "ENTIRE_ISSUER": "https://us.auth.partial.to",
