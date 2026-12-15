@@ -34,9 +34,11 @@ Pipelines live in `.depot/workflows` and run on Depot CI.
 
 - **CI** runs on every branch push except `main`: typecheck, format check, tests, build, and a
   credential-free `wrangler deploy --dry-run` for both environments.
-- **Deploy Staging** runs on every push to `main`: the same checks, then a staging deploy.
-- **Deploy Production** is manual, only on `main`, behind the `production` environment's required
-  reviewers:
+- **Deploy** runs on every push to `main`: the same checks, then a staging deploy, then a production
+  deploy. There is no approval gate: Depot CI does not support the job-level `environment:` key, so
+  nothing pauses between staging and production.
+- **Deploy Production** redeploys production on its own, by manual dispatch on `main`, to roll
+  forward without a new push:
 
   ```sh
   depot ci dispatch --org v5szw4pmtl --repo et/trails-showcase/coding-agent-unwrapped --workflow deploy-production.yml --ref main
@@ -62,9 +64,7 @@ flag, the KV namespace id and the AI binding.
 3. Create the Secrets Manager secret `entire-prod/coding-agent-unwrapped-deploy/cloudflare` as
    `{"api_token": ..., "account_id": "8b04592ed74a5cce30d355b07276caf3"}`. The token needs Workers
    Scripts:Edit on that account.
-4. Create the Depot CI environments `staging` and `production`, with required reviewers on
-   `production`.
-5. Register an OAuth client with the Entire login server (below).
+4. Register an OAuth client with the Entire login server (below).
 
 ## Where it reads from
 

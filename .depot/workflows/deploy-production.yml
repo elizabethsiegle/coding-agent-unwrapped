@@ -1,7 +1,8 @@
 name: Deploy Production
 
-# Deploys main to the production Worker. Manual dispatch only, on main, behind the
-# production environment's required reviewers. Never triggers on push.
+# Redeploys main to the production Worker on its own, to roll forward without a new
+# push. Manual dispatch only, on main. The Deploy workflow already deploys production
+# on every push to main. Depot CI has no approval gate.
 
 on:
   workflow_dispatch:
@@ -25,7 +26,6 @@ jobs:
     needs: [checks]
     if: github.ref == 'refs/heads/main'
     runs-on: depot-ubuntu-24.04-4
-    environment: production
     permissions:
       contents: read
       id-token: write
