@@ -6,14 +6,17 @@ sign-in key. Operators should read the last two sections before changing secrets
 ## When the Worker is on
 
 - The Worker serves `/api/*` and `/auth/*`. Every other path goes to the built assets, untouched.
-- It is on only when all of these hold. Otherwise every request gets `403 {"error":"unavailable"}`,
-  except `GET /api/me`, which answers signed out unless the host is wrong.
+- It is on only when all of these hold:
   - `DEPLOYMENT_PROFILE` is `staging` or `production`.
   - That profile's flag (`STAGING_ENABLED` or `PRODUCTION_ENABLED`) is `"true"`.
   - `ENTIRE_ISSUER` and `ENTIRE_CLIENT_ID` match the profile.
   - The profile's KV binding exists.
   - The profile's cookie key, assertion key and assertion algorithm are valid (see
     [Secrets](#secrets)).
+- When the profile, flag, issuer, client id or KV binding check fails, `GET /api/me` answers signed
+  out on any host. Every other request gets `403 {"error":"unavailable"}`.
+- When only the keys are invalid, `GET /api/me` still answers signed out and `POST /auth/logout`
+  answers 502 with a local cookie clear. Everything else gets 403.
 - The request host must be the profile's own origin: `https://unwrapped.partial.to` for staging,
   `https://unwrapped.entire.io` for production. Preview and other hosts get 403.
 - `wrangler.jsonc` ships every flag as `"false"`, pinned by `worker/config.test.ts`. The deploy
@@ -68,7 +71,7 @@ All data reads share these limits:
 
 ## Words
 
-- Reads only the signed-in account's `/api/v1/me/sessions` (calendar 2026, limit 1000).
+- Reads only the signed-in account's `/api/v1/me/sessions` (`timeframe=last-6-months` with a 2026 window, limit 1000, so at most the last six months).
 - Raw prompts never reach the browser, KV, Workers AI or logs.
 - Workers AI sees at most 45 word and 25 phrase candidates, each as `{term, count, sessions}`. If
   the model fails or `AI` is unbound, the response is the measured counts alone.

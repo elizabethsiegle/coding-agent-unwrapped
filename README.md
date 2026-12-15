@@ -155,7 +155,7 @@ day they work.
 - **Rhythm** shows monthly checkpoints from the recap calendar and hourly contributions from the
   activity feed. Each view labels its date range and unit. Selecting a bar shows the exact count.
 - **Words** runs when the visitor selects **Analyze my words**. The Worker reads up to 1,000 of
-  their session prompt excerpts from the recap year and counts repeated words and phrases. Workers
+  their session prompt excerpts from the last six months and counts repeated words and phrases. Workers
   AI gets those terms and their counts, picks expressions and describes a writing habit. Every
   count comes from the original tally. The card shows its sample size and dates.
 
